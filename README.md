@@ -32,13 +32,17 @@
 | v1.1 | `v1.1-retrieval-optimizer` | [Human-in-the-loop Retrieval Optimizer](#v11--human-in-the-loop-retrieval-optimizer)：LLM 協助出題 + 人工審核 + 隔離檢索試驗 |
 | v1.2 | `v1.2-llm-agent-mvp` | [LLM-guided Retrieval Optimization Agent](#v12--llm-guided-retrieval-optimization-agent)：有界 Agent 迴圈 + deterministic promotion gate |
 | v1.2.1 | `v1.2.1` | 離線評估層 Cross-Encoder Rerank |
-| v1.3 | `v1.3-embedding-api` | （**目前版本**）Embedding 改用外部 OpenAI-compatible API、v1.2 Grid Optimizer、SciFact 評估資料集、`deploy.sh` 一鍵部署 |
+| v1.3 | `v1.3.0`（初版功能 tag：`v1.3-embedding-api`） | （**目前版本**）Embedding 改用外部 OpenAI-compatible API、v1.2 Grid Optimizer、SciFact 評估資料集、`deploy.sh` 一鍵部署 |
 
 各版本皆為累加，v1.2 的 Agent 直接使用 v1.1 人工審核過的評估資料集作為正式評分依據。
 
 > **v1.3 升級注意（破壞性變更）**：Embedding 不再於本地載入 sentence-transformers 模型，
 > 必須在 `.env` 設定 `EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY`、`EMBEDDING_DIMENSION`；
-> 未設定時文件 indexing 與 `/api/retrieve` 會失敗。更換 Embedding 來源後須**重新 indexing**。
+> 三者任一未設定時 API 仍可啟動，但 `/ready` 回 `503`（`embedding: "not_configured"`），
+> 文件 indexing、`/api/retrieve` 與 `/api/query` 回 `500 EMBEDDING_ERROR`。
+> 更換 Embedding 模型或維度後須**重新 indexing**：既有 collection 維度與設定不符時 API 會拒絕啟動
+> （`CollectionMismatchError`），請改用新的 `QDRANT_COLLECTION` 或清除舊 collection。
+> 前端正式入口為 `/`（v1.3 起資源為相對路徑）。
 
 ---
 
@@ -202,8 +206,12 @@ API 金鑰只放在本機 `.env`（不進版控）。更換 Embedding 來源或�
 需自行啟動 Qdrant（`docker run -p 6333:6333 qdrant/qdrant`），並讓 `.env` 的 `QDRANT_URL` 指向它：
 
 ```powershell
+.venv/Scripts/python.exe -m pip install -e ".[dev]"
 .venv/Scripts/python.exe -m uvicorn app.main:app --reload
 ```
+
+Production API 不需要 torch／transformers。只有執行 v1.2.1 離線 Cross-Encoder rerank
+（search／latency 腳本與相關測試）時才需另外安裝 optional extra：`pip install -e ".[rerank]"`。
 
 ### 3. v1.2 Agent Demo（**不需要 API key**）
 
@@ -272,15 +280,40 @@ whether its own proposal wins. 驗收摘要不含 API key、完整 prompt、文�
 → 完整紀錄（環境隔離、promotion 判定用語澄清、runtime bug 根因與修法、Safety Audit）見
 [docs/v1.2-runtime-acceptance.md](docs/v1.2-runtime-acceptance.md)。
 
+> v1.0／v1.2 的數據以本地 `bge-small-zh-v1.5`（512 維、門檻 0.55）與當時的 Groq
+> `llama-3.3-70b-versatile` 量測，僅適用於該組設定。該 LLM 模型已不在 Groq 模型清單（2026-12 呼叫回 404）。
+
+### v1.3 Embedding API（v1.3.0 封版驗收）
+
+```text
+定位：軟體功能驗收（非模型效能評估）
+Embedding: 本機 Ollama bge-m3（第三方 OpenAI-compatible，1024 維）＋ OpenAI-compatible 測試替身（異常情境）
+LLM:       Groq openai/gpt-oss-20b
+
+成功路徑   → 5 份文件 indexing（20 chunks）→ Retrieve E102／E101 top-1 正確 → Query 回答並引用 [S1][S2][S5]，引用皆對應 sources
+拒答       → 第一層（threshold，未呼叫 LLM）與第二層（semantic）皆以真實 Provider 實際走過
+設定生效   → EMBEDDING_MODEL / Bearer key 帶入請求；門檻 0.55／0.22 行為差異可觀測
+維度       → 256／512／1024 皆建立對應維度 collection；既有 collection 維度不符時拒絕啟動
+異常處理   → 維度不一致、API 500、端點不可連線、未設定 Embedding、未設定 LLM、LLM Provider 錯誤皆回明確錯誤碼
+/ready     → embedding 檢查設定完整性，不呼叫外部 API；服務不可用由請求回 EMBEDDING_ERROR
+Rerank     → [rerank] optional extra + 實際 bge-reranker-base：整合測試全數通過，fingerprint 與 R0 一致
+相依解耦   → Docker image 與乾淨 venv 皆不含 torch／transformers／sentence-transformers
+```
+
+未驗證託管（雲端計費）Embedding API；門檻 0.55 未對 bge-m3 重新校準。
+→ [docs/v1.3-runtime-verification.md](docs/v1.3-runtime-verification.md)
+
 ### 測試
 
 ```text
-880 unit tests            # 804（v1.0 / v1.1）+ 76（v1.2 agent）— 最近一次實際重跑並全數通過
-36 non-LLM integration    # 需可連線的 Qdrant；此為目前收集到的測試數
-7  Playwright E2E         # 需已啟動的 API；此為目前收集到的測試數
+1222 unit tests           # 不需外部服務；v1.3.0 封版檢查實際重跑並全數通過
+59 non-LLM integration    # 需 Qdrant + Embedding API + 已建立的 factory_knowledge；v1.3.0（Ollama bge-m3）：59 passed
+5  llm_integration        # 需 LLM 設定；v1.3.0（Groq openai/gpt-oss-20b）：5 passed
+7  Playwright E2E         # 需 Node.js + Chromium；v1.3.0 封版檢查實際執行 7 passed
 ```
 
-另有 5 個 `llm_integration` 測試在非 LLM 驗證流程中被 deselect（未設定 LLM 環境變數時自動 skip）。
+Integration／E2E 的實際執行狀態（通過、失敗分類、未執行與原因）以
+[docs/testing.md §1](docs/testing.md#1-測試規模v13) 為準。
 → [docs/testing.md](docs/testing.md)
 
 ---
@@ -330,9 +363,10 @@ deterministic promotion gate、匿名化 Audit 與 `show` CLI、安全的 collec
    `/api/retrieve` 維持 dense-only，未使用 reranker**（見
    [v1.2.1 rerank design](docs/v1.2.1-rerank-design.md)）。
 2. 語意相近但代碼不同的警報文件，可能干擾精確代碼查詢的排序。
-3. 外部 Provider 已驗證正常回答與第一層 Threshold 拒答；**第二層語意拒答已由測試覆蓋，
-   但本次 CX-500 查詢在第一層就被擋下，尚未以外部 Provider 實際走過該分支**。
-4. 目前不處理會輸出 `<think>` 的 reasoning model；已驗證模型為 `llama-3.3-70b-versatile`。
+3. 外部 Provider 已驗證正常回答與第一層 Threshold 拒答。v1.0 驗證時 CX-500 查詢在第一層即被擋下；
+   第二層語意拒答已於 v1.3.0 以外部 Provider 實際走過（見 [v1.3 驗收 §9](docs/v1.3-runtime-verification.md)）。
+4. 不處理在回答內容中輸出 `<think>` 的 reasoning model。v1.0 驗證模型 `llama-3.3-70b-versatile`
+   已自 Groq 下架；v1.3.0 驗證模型為 `openai/gpt-oss-20b`（推理內容由 Provider 放在獨立欄位，回答未含 `<think>`）。
 
 **v1.1 Optimizer**
 
@@ -373,6 +407,11 @@ deterministic promotion gate、匿名化 Audit 與 `show` CLI、安全的 collec
 18. Embedding 需外部 API 可連線；API 不可用時文件 indexing 與 `/api/retrieve` 會失敗。
 19. 既有 v1.1／v1.2 的 baseline 與報告是以本地 `bge-small-zh-v1.5` 量測，改用其他 Embedding
     模型後數值不可直接比較。
+20. `/ready` 的 `embedding` 檢查只驗證設定是否完整（base_url／api_key／dimension），**不會**在每次
+    probe 實際呼叫 Embedding API；API 不可連線時由 indexing／檢索回 `EMBEDDING_ERROR`。
+21. 直接開啟 `/static/index.html` 時前端資源會 404；請由 `/` 開啟。
+22. `RETRIEVAL_SCORE_THRESHOLD=0.55` 是以 `bge-small-zh-v1.5` 校準的值。更換 Embedding 模型後
+    分數分布會改變，須依新模型重新設定門檻（v1.3.0 驗證已確認門檻設定可正確生效）。
 
 **共通**：所有結果僅適用於受版控的示範語料，不代表已找到全域最佳參數，也尚未經過生產環境驗證。
 範例文件皆為作品集示範所建立的**虛構資料**，不代表任何真實公司或設備。
@@ -414,6 +453,7 @@ deterministic promotion gate、匿名化 Audit 與 `show` CLI、安全的 collec
 | --- | --- |
 | [docs/v1.2-agent-design.md](docs/v1.2-agent-design.md) | **v1.2 設計**：Agent Loop、states／stop reasons、受控 context、Proposal Schema、Validator 七項政策、白名單參數空間與界限、Budget、**Promotion 語義**、11 條 Safety Boundaries |
 | [docs/v1.2-runtime-acceptance.md](docs/v1.2-runtime-acceptance.md) | **v1.2 驗收**：環境隔離、Fake 兩輪與 Real LLM 單輪逐項紀錄、promotion 判定用語澄清、runtime bug 根因與修法、Safety Audit |
+| [docs/v1.3-runtime-verification.md](docs/v1.3-runtime-verification.md) | **v1.3 驗收**：外部 Embedding API 成功路徑、設定生效、維度可配置性、異常處理與相依解耦 |
 | [docs/v1.0-runtime-verification.md](docs/v1.0-runtime-verification.md) | **v1.0 驗收**：真實 Provider 的 RAG 回答、兩種拒答路徑、Citation 驗證與延遲樣本 |
 | [docs/v1.1-retrieval-optimizer-architecture.md](docs/v1.1-retrieval-optimizer-architecture.md) | **v1.1 架構**：Module 邊界、兩個 Loop、index／query／eval 資料流、Trial isolation、Qdrant payload 與 SQLite DDL、Apply／Rollback 與 alias migration、設計取捨表 |
 | [docs/v1.1-retrieval-optimizer-requirements.md](docs/v1.1-retrieval-optimizer-requirements.md) | **v1.1 需求**：FR／NFR、eval case schema、Canonical Document 規則、metrics 定義與「合理 Top-5」選擇法、Safety Rules、Acceptance Criteria A–E |

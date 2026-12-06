@@ -242,20 +242,15 @@ CONFIG_V2_PATH = os.path.join(
 def _small_v2_config():
     """縮小版 v2：1 chunk strategy × (dense + ida floor 0.5) → 快速走完完整流程。
 
-    **p95 門檻刻意放寬**：本測試驗證的是 workflow（coverage → constraints → pareto →
-    recommendation → lock → test），不是延遲。實測本機 validation p95 落在 80~223 ms
-    之間，遠高於 Slice 0 推導的 86 ms 上限（該值來自單次量測，且 Slice 0 自己就標注
-    「延遲高度依賴硬體，跨環境不可直接套用」）。若沿用 86 ms，candidate 是否可行會
-    隨機器負載而變，測試將變成硬體 flaky test。其餘三項 constraint 完全不動。
+    本測試驗證的是 workflow（coverage → constraints → pareto → recommendation → lock
+    → test），不是延遲。v1.3 起 config 已移除 ``p95_latency_ceiling_ms``（hard constraint、
+    objective、tie-breaker 一併移除），剩餘三項 constraint 原樣使用，不做任何放寬。
     """
     from evaluation.v11.search.search_config import SearchConfig
 
     with open(CONFIG_V2_PATH, encoding="utf-8") as f:
         raw = json.load(f)
     raw["search_name"] = "slice5a-integration"
-    for c in raw["hard_constraints"]:
-        if c["metric"] == "p95_retrieval_latency_ms":
-            c["value"] = 100000
     raw["search_space"] = {
         "retrieval": {
             "strategy": ["dense", "identifier_aware"],
@@ -296,12 +291,24 @@ def test_v2_validation_coverage_is_sufficient(v2_result):
     assert result.coverage.blocking == []
 
 
-def test_v2_all_four_constraints_actually_computed_on_validation(v2_result):
-    """§八.1：validation 的四項 constraint 全部可計算（不再是 not-computable）。"""
+#: v1.3 規格中的三項 hard constraint（p95 latency 已於 v1.3 自 config 移除）。
+V2_EXPECTED_CONSTRAINTS = (
+    "exact_code_top1_floor",
+    "unanswerable_false_positive_ceiling",
+    "semantic_no_regression",
+)
+
+
+def test_v2_all_three_constraints_actually_computed_on_validation(v2_result):
+    """§八.1：validation 的三項 constraint 全部可計算（不再是 not-computable）。
+
+    明確列出預期的 constraint 名稱，而非只比對 config 的條數：
+    config 若被意外增刪或改名，此測試會失敗。
+    """
     result, _, _, _, _ = v2_result
     assert result.constraint_evals, "應有候選進入 validation constraint 判定"
     for chash, ce in result.constraint_evals.items():
-        assert len(ce.results) == 4
+        assert tuple(r.name for r in ce.results) == V2_EXPECTED_CONSTRAINTS
         for r in ce.results:
             assert r.computable is True, f"{chash} 的 {r.name} 仍不可計算：{r.reason}"
             assert r.observed_value is not None

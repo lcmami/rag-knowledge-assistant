@@ -10,8 +10,6 @@ dependencies = [
     "pydantic-settings",
     "python-multipart",
     "pymupdf",
-    "sentence-transformers",
-    "transformers",
     "qdrant-client",
     "openai",
     "httpx",
@@ -20,6 +18,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+]
+# 離線 evaluation 層的 Cross-Encoder reranker（v1.2.1）。Production API 不需要；
+# 僅在執行 rerank 相關 search／latency 腳本時安裝：pip install ".[rerank]"
+rerank = [
+    "sentence-transformers",
+    "transformers",
 ]
 
 [tool.pytest.ini_options]

@@ -211,6 +211,8 @@ export async function installRoutes(page: Page, overrides: Record<string, any> =
 }
 
 export async function openOptimizer(page: Page) {
-  await page.goto("/static/index.html");
+  // 從正式入口 "/" 開啟：v1.3 起前端資源與 API 皆為相對路徑（static/…、api/…），
+  // 直接開 /static/index.html 會解析成 /static/static/… 而 404。
+  await page.goto("/");
   await page.click('.tab[data-tab="optimizer"]');
 }

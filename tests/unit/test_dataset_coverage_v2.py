@@ -194,7 +194,7 @@ def test_v2_does_not_trigger_coverage_guard():
     assert v.blocking == []
 
 
-def test_v2_all_four_constraints_predicted_computable_or_unknown():
+def test_v2_all_three_constraints_predicted_computable_or_unknown():
     v = _verdict(V2_PATH, CFG_V2)
     for f in v.findings:
         assert f.predicted_computable is not False, f"{f.constraint_name} 在 validation 不可計算"

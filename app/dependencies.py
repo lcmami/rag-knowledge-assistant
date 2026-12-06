@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import logging
+
 from fastapi import Request
 
 from app.core.config import Settings
@@ -15,6 +17,8 @@ from app.services.llm_client import LLMClient
 from app.services.rag_service import RagService
 from app.services.retrieval_service import RetrievalService
 from app.services.vector_store import VectorStore
+
+logger = logging.getLogger(__name__)
 
 
 def create_qdrant_client(url: str):
@@ -38,7 +42,15 @@ def build_services(settings: Settings) -> dict:
     )
     client = create_qdrant_client(settings.qdrant_url)
     vector_store = VectorStore(client, settings.qdrant_collection)
-    vector_store.ensure_collection(embedding_service.dimension)
+    # Embedding 未完整設定時（例如 EMBEDDING_DIMENSION=0）不建立 collection，
+    # 讓服務仍可啟動；/ready 回 503（embedding=not_configured），indexing／檢索回 EMBEDDING_ERROR。
+    if embedding_service.configured:
+        vector_store.ensure_collection(embedding_service.dimension)
+    else:
+        logger.warning(
+            "Embedding API 尚未完整設定（EMBEDDING_BASE_URL / EMBEDDING_API_KEY / "
+            "EMBEDDING_DIMENSION）；略過 collection 檢查，/ready 將回 not_ready。"
+        )
     retrieval_service = RetrievalService(
         embedding_service=embedding_service,
         vector_store=vector_store,
