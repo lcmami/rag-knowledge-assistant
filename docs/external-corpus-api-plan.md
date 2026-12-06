@@ -67,7 +67,7 @@ HTML crawler · 通用 web crawler · PDF ingestion · OCR · Vision / VLM · �
 | Canonical 文件 | `app/services/canonical_builder.py::build_canonical_document` | 每 element 一 segment |
 | Chunking | `app/services/text_splitter.py::TextSplitter` / `evaluation/v11/chunking/` | 依 `(page, section)` 分組 |
 | Chunk / payload 契約 | `app/models/chunk.py::Chunk.to_payload()` | 13 個 payload key，單一真相來源 |
-| Embedding | `app/services/embedding_service.py::EmbeddingService` | `BAAI/bge-small-zh-v1.5`，dim 384 |
+| Embedding | `app/services/embedding_service.py::EmbeddingService` | `BAAI/bge-small-zh-v1.5`，dim 512 |
 | Qdrant | `app/services/vector_store.py::VectorStore` | `ensure_collection` / `upsert_chunks` |
 | Retrieval strategy | `evaluation/v11/retrieval/` | dense / identifier_aware |
 | Rerank | `evaluation/v11/retrieval/rerank_stage.py` | 由 `RetrievalConfig.rerank_strategy` 開關 |

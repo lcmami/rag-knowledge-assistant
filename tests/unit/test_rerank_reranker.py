@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+import importlib.util
+
 import pytest
 
 from evaluation.v11.retrieval.reranker import (
@@ -14,6 +16,14 @@ from evaluation.v11.retrieval.reranker import (
     CrossEncoderReranker,
     build_reranker,
     NoOpReranker,
+)
+
+
+# score() 在呼叫 spy 前一律 `import torch`（torch.no_grad）。torch 屬於 optional
+# extra `[rerank]`；未安裝時這些測試 skip，而非視為失敗。
+requires_torch = pytest.mark.skipif(
+    importlib.util.find_spec("torch") is None,
+    reason='需要 optional extra [rerank]（torch）：pip install ".[rerank]"',
 )
 
 
@@ -39,12 +49,14 @@ def test_batch_size_constant_is_one():
     assert RERANK_BATCH_SIZE == 1
 
 
+@requires_torch
 def test_predict_is_always_called_with_batch_size_one():
     spy = SpyCrossEncoder()
     CrossEncoderReranker("m", model=spy).score("q", ["a", "b", "c"])
     assert spy.calls[0]["batch_size"] == RERANK_BATCH_SIZE == 1
 
 
+@requires_torch
 def test_predict_is_always_called_with_identity_activation():
     """若沿用 predict() 預設，num_labels=1 會套 Sigmoid，raw-logit 設計會靜默失效。"""
     import torch
@@ -57,6 +69,7 @@ def test_predict_is_always_called_with_identity_activation():
     assert SCORED_ACTIVATION == "identity"
 
 
+@requires_torch
 def test_progress_bar_is_disabled():
     spy = SpyCrossEncoder()
     CrossEncoderReranker("m", model=spy).score("q", ["a"])
@@ -66,12 +79,14 @@ def test_progress_bar_is_disabled():
 # --------------------------------------------------------------------------
 # 呼叫契約
 # --------------------------------------------------------------------------
+@requires_torch
 def test_pairs_preserve_query_and_input_order():
     spy = SpyCrossEncoder()
     CrossEncoderReranker("m", model=spy).score("the query", ["x", "y", "z"])
     assert spy.calls[0]["pairs"] == [("the query", "x"), ("the query", "y"), ("the query", "z")]
 
 
+@requires_torch
 def test_scores_are_returned_in_input_order():
     spy = SpyCrossEncoder(scores=[3.0, 1.0, 2.0])
     out = CrossEncoderReranker("m", model=spy).score("q", ["a", "b", "c"])
@@ -84,6 +99,7 @@ def test_empty_input_short_circuits_without_calling_the_model():
     assert spy.calls == []
 
 
+@requires_torch
 def test_length_mismatch_from_model_is_a_loud_failure():
     spy = SpyCrossEncoder(scores=[1.0])
     with pytest.raises(RuntimeError, match="不符"):

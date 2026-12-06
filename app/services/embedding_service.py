@@ -45,6 +45,11 @@ class EmbeddingService:
     def dimension(self) -> int:
         return self._dimension
 
+    @property
+    def configured(self) -> bool:
+        """base_url / api_key / dimension 皆已設定才視為可用（v1.3 三者皆為必填）。"""
+        return self._client is not None and self._dimension > 0
+
     def count_tokens(self, text: str) -> int:
         """保守估算 token 數。
 
@@ -63,9 +68,9 @@ class EmbeddingService:
                 )
 
     def _ensure_client(self) -> OpenAI:
-        if self._client is None:
+        if not self.configured:
             raise EmbeddingError(
-                "Embedding API 尚未設定（EMBEDDING_BASE_URL / EMBEDDING_API_KEY）。",
+                "Embedding API 尚未設定（EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_DIMENSION）。",
             )
         return self._client
 

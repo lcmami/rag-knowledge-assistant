@@ -25,8 +25,15 @@ def ready(request: Request):
         "llm_config": "unknown",
     }
 
-    # Embedding
-    checks["embedding"] = "loaded" if getattr(state, "embedding_service", None) else "error"
+    # Embedding：v1.3 起為外部 API，服務物件存在不代表可用；須 base_url / api_key / dimension 皆已設定。
+    # （只檢查設定，不在每次 readiness probe 呼叫外部 API。）
+    embedding_service = getattr(state, "embedding_service", None)
+    if embedding_service is None:
+        checks["embedding"] = "error"
+    elif not getattr(embedding_service, "configured", True):
+        checks["embedding"] = "not_configured"
+    else:
+        checks["embedding"] = "loaded"
 
     # Qdrant + Collection
     vector_store = getattr(state, "vector_store", None)
@@ -34,12 +41,16 @@ def ready(request: Request):
         try:
             vector_store.client.get_collections()
             checks["qdrant"] = "ok"
-            try:
-                dim = state.embedding_service.dimension
-                vector_store.ensure_collection(dim)
-                checks["collection"] = "ok"
-            except Exception:  # noqa: BLE001
-                checks["collection"] = "error"
+            if checks["embedding"] == "not_configured":
+                # 維度未知時不建立／比對 collection（避免以維度 0 建立而失敗）。
+                checks["collection"] = "unknown"
+            else:
+                try:
+                    dim = state.embedding_service.dimension
+                    vector_store.ensure_collection(dim)
+                    checks["collection"] = "ok"
+                except Exception:  # noqa: BLE001
+                    checks["collection"] = "error"
         except Exception:  # noqa: BLE001
             checks["qdrant"] = "error"
 
