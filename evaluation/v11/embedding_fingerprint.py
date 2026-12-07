@@ -25,7 +25,7 @@ v1.3.1：Embedding 改為外部 OpenAI-compatible API 後，provider 改由 serv
 from __future__ import annotations
 
 import hashlib
-import os
+import re
 from dataclasses import dataclass
 from typing import Any, Optional
 from urllib.parse import urlsplit
@@ -57,16 +57,22 @@ def stable_model_identifier(model_name: str) -> str:
     """
     if not model_name:
         return ""
-    # Python 3.13+ 在 Windows 上 os.path.isabs("/opt/x") 為 False，需另判 POSIX 絕對路徑。
-    looks_like_path = (
-        os.path.isabs(model_name)
-        or model_name.startswith("/")
-        or ("\\" in model_name)
-        or ("/" in model_name and (os.sep in model_name or ":" in model_name))
-    )
-    if looks_like_path:
-        return os.path.basename(model_name.rstrip("/\\")) or model_name
+    # 判斷與平台無關（v1.3.1）：原本依賴 os.path / os.sep，在 Linux 上會把 repo id
+    # 的 "/" 當成路徑分隔符而截斷，Windows 路徑也不會被去除。
+    if _looks_like_local_path(model_name):
+        last = re.split(r"[\\/]", model_name.rstrip("/\\"))[-1]
+        return last or model_name
     return model_name
+
+
+def _looks_like_local_path(value: str) -> bool:
+    """POSIX 絕對 / 相對路徑、家目錄、Windows 磁碟機或 UNC 路徑、含反斜線者視為本機路徑。"""
+    return (
+        value.startswith(("/", "~", "./", "../", ".\\", "..\\"))
+        or "\\" in value
+        or re.match(r"^[A-Za-z]:", value) is not None
+        or value.count("/") > 1
+    )
 
 
 def stable_endpoint_identifier(base_url: str) -> str:

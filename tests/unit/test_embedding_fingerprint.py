@@ -67,6 +67,12 @@ def test_stable_model_identifier():
     assert stable_model_identifier("BAAI/bge-small-zh-v1.5") == "BAAI/bge-small-zh-v1.5"
     assert stable_model_identifier(r"C:\models\bge") == "bge"
     assert stable_model_identifier("/opt/models/bge") == "bge"
+    # v1.3.1：判斷與執行平台無關（CI 在 Linux、開發在 Windows）
+    assert stable_model_identifier("bge-m3") == "bge-m3"
+    assert stable_model_identifier("D:/models/bge") == "bge"
+    assert stable_model_identifier("~/models/bge/") == "bge"
+    assert stable_model_identifier("./models/bge") == "bge"
+    assert stable_model_identifier(r"\\server\share\bge") == "bge"
 
 
 def test_text_sha256_exact_utf8():
