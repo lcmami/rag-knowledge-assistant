@@ -1,4 +1,4 @@
-"""LawRecord -> Markdown 正規化（docs/external-corpus-api-plan.md §5.5）。
+"""LawRecord -> Markdown 正規化（docs/design/corpus-moj-law-ingestion.md §5.5）。
 
 純函式，無 I/O。
 

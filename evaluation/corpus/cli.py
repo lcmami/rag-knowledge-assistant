@@ -1,4 +1,4 @@
-"""External corpus CLI（docs/external-corpus-api-plan.md §10 Slice B / D）。
+"""External corpus CLI（docs/design/corpus-moj-law-ingestion.md §10 Slice B / D）。
 
     python -m evaluation.corpus.cli fetch    --config <cfg.json> --output <raw.zip>
     python -m evaluation.corpus.cli snapshot --config <cfg.json> [--raw-zip <raw.zip>]

@@ -11,16 +11,16 @@
 - [Optimizer — Read-only Reporting](#optimizer--read-only-reporting) — 9 個唯讀報表端點
 - [Optimizer — Deployment Admin](#optimizer--deployment-admin) — 3 個唯讀 ＋ 4 個 state-changing 端點
 - [v1.2 Agent](#v12-agent) — CLI-only，無 HTTP endpoint
-- [PROJECT_SPEC vs Current Code Differences](#project_spec-vs-current-code-differences)
+- [v1.0 Project Spec vs Current Code Differences](#v10-project-spec-vs-current-code-differences)
 
 ## Scope
 
 - 內容以 **current source code 為唯一準則**，並以 FastAPI 實際 route registry（`app.openapi()`）交叉驗證。
 - 目前 application 共註冊 **23 個 API endpoint**（另有一個 `include_in_schema=False` 的靜態首頁 `GET /`，
   以及 `/static` 靜態資源掛載，兩者非 API，不列入本文件）。
-- [PROJECT_SPEC.md](../PROJECT_SPEC.md) §19 為 **v1.0 歷史規格**，只涵蓋 7 個 endpoint，
+- [v1.0 專案規格](history/v1.0/project-spec.md)（原 `PROJECT_SPEC.md`）§19 為 **v1.0 歷史規格**，只涵蓋 7 個 endpoint，
   且其中部分錯誤碼目前程式碼不會產生。**與本文件不一致時一律以本文件（current code）為準。**
-  差異整理見文末 [PROJECT_SPEC vs Current Code Differences](#project_spec-vs-current-code-differences)。
+  差異整理見文末 [v1.0 Project Spec vs Current Code Differences](#v10-project-spec-vs-current-code-differences)。
 - v1.2 Agent 目前**沒有** HTTP endpoint，見 [v1.2 Agent](#v12-agent)。
 
 > **本 API 目前不提供任何身分驗證機制**：沒有 API key、Bearer token、session 或 user auth dependency。
@@ -35,8 +35,10 @@
 
 | 執行方式 | Base URL |
 | --- | --- |
-| 本機 uvicorn（預設 `HOST=0.0.0.0`、`PORT=8000`） | `http://localhost:8000` |
-| Docker Compose（`docker compose up`） | `http://localhost:8000` |
+| 本機 `uvicorn app.main:app`（uvicorn 預設 `127.0.0.1:8000`） | `http://localhost:8000` |
+| Docker Compose（`bash deploy.sh` 或 `docker compose up`） | `http://localhost:8000` |
+
+> `Settings` 中的 `HOST` / `PORT` **不會被讀取**；監聽位址由 uvicorn 參數決定（Docker 內為 `0.0.0.0:8000`）。
 
 FastAPI 內建互動式文件：`/docs`（Swagger UI）、`/redoc`、`/openapi.json`。
 
@@ -83,7 +85,7 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 }
 ```
 
-而 handler 內主動拋出的 `HTTPException`（目前僅 `top_k` 超過上限）為**單一字串**：
+而 handler 內主動拋出的 `HTTPException`（`top_k` 超過上限、問題超過 Embedding 字元上限）為**單一字串**：
 
 ```json
 { "detail": "top_k 不可超過 10。" }
@@ -102,9 +104,9 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 | `NO_EXTRACTABLE_TEXT` | 400 | PDF 無可擷取文字（掃描圖片型，不支援 OCR） |
 | `DUPLICATE_DOCUMENT` | 409 | 相同 SHA-256 已存在，`details.document_id` 為既有文件 |
 | `DOCUMENT_NOT_FOUND` | 404 | 找不到指定文件 |
-| `EMBEDDING_ERROR` | 500 | Embedding 產生失敗 |
+| `EMBEDDING_ERROR` | 500 | Embedding 產生失敗：Embedding 未設定、API 呼叫失敗（連線 / 驗證 / Provider 錯誤）、回傳維度與 `EMBEDDING_DIMENSION` 不符、文件 chunk 超過 `EMBEDDING_MAX_TOKENS` |
 | `VECTOR_STORE_ERROR` | 503 | Qdrant 不可用 |
-| `COLLECTION_MISMATCH` | 503 | Collection 與目前 Embedding 模型不相容 |
+| `COLLECTION_MISMATCH` | — | 既有 collection 的維度 / 距離函數與目前設定不符。**只在啟動時檢查**，會使 app 無法啟動；`/ready` 中顯示為 `collection: error`。目前不會出現在 request 回應中 |
 | `LLM_NOT_CONFIGURED` | 503 | 缺少 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` |
 | `LLM_TIMEOUT` | 504 | LLM 逾時 |
 | `LLM_SERVICE_ERROR` | 502 | LLM 連線失敗或 Provider 回錯 |
@@ -116,7 +118,10 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 
 ### Request 驗證
 
-- `question`：必填；自動 `strip()`；空白 → 422；長度上限 2000 字元（以 trim 後計算）→ 422。
+- `question`：必填；自動 `strip()`；空白 → 422；schema 上限 2000 字元（以 trim 後計算）→ 422。
+  實際上限更低：`EMBEDDING_QUERY_INSTRUCTION + question` 不可超過 `EMBEDDING_MAX_TOKENS`（預設 480，以字元數計），
+  亦即問題上限為 `480 − len(EMBEDDING_QUERY_INSTRUCTION)` 字元；超過 → 422（字串型 detail，含實際上限），
+  不會呼叫 Embedding API。（v1.3.0 在此情況回 `500 EMBEDDING_ERROR`，v1.3.1 修正。）
 - `top_k`：選填；schema 層 `ge=1`（0 或負數 → 422，格式 A 之外的陣列型 detail）；
   未提供時採用 `RETRIEVAL_DEFAULT_TOP_K`（預設 **5**）；
   超過 `RETRIEVAL_MAX_TOP_K`（預設 **10**）→ 422（字串型 detail）。
@@ -128,16 +133,20 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 | 情境 | 行為 |
 | --- | --- |
 | Qdrant 不可用 | `VECTOR_STORE_ERROR` → **503**（不是回空結果） |
-| Collection 與模型維度不符 | `COLLECTION_MISMATCH` → **503** |
+| Collection 與模型維度不符 | 啟動失敗（`COLLECTION_MISMATCH`）；不會覆寫既有向量 |
+| Embedding 未設定 | App 可啟動；`/ready` 503（`embedding: not_configured`）；上傳 / 檢索 / 問答回 `EMBEDDING_ERROR` 500 |
+| Embedding API 執行期不可用 | `EMBEDDING_ERROR` → **500** |
 | LLM 未設定 | 僅在檢索有結果、實際要呼叫 LLM 時才會 **503**；`/api/retrieve` 完全不受影響 |
 | Optimizer reporting DB 未配置 | **200** ＋ `available: false`（視為正常狀態，不是錯誤） |
 
-> 注意：核心服務在 lifespan 期間初始化並會呼叫 `ensure_collection`，
-> 因此**啟動時** Qdrant 不可用會導致 app 無法啟動（除非設 `SKIP_STARTUP_SERVICES=1`）。
+> 注意：Embedding 已設定時，核心服務在 lifespan 期間會呼叫 `ensure_collection`，
+> 因此**啟動時** Qdrant 不可用會導致 app 無法啟動。Embedding 未設定時略過此步驟，app 可啟動、
+> 由 `/ready` 回報狀態。`SKIP_STARTUP_SERVICES=1` 會略過所有核心服務初始化，**僅供測試使用**。
 
 ### Readiness 語意
 
 `/ready` 檢查五個項目，**全部**為 `ok` / `loaded` 才回 200，否則回 503。
+`embedding` 只檢查 `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_DIMENSION` 是否完整，**不會**每次呼叫 Embedding API。
 因此**未設定 LLM 時 `/ready` 一律回 503**，即使文件管理與 `/api/retrieve` 都能正常運作。
 若只想確認 process 存活，請用 `/health`。
 
@@ -240,8 +249,8 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 | --- | --- | --- |
 | `status` | string | `ready` 或 `not_ready` |
 | `checks.qdrant` | string | `ok` / `error` / `unknown` |
-| `checks.collection` | string | `ok` / `error` / `unknown` |
-| `checks.embedding` | string | `loaded` / `error` |
+| `checks.collection` | string | `ok` / `error`（無法建立或維度不符）/ `unknown`（Qdrant 不可用，或 Embedding 未設定而無從比對維度） |
+| `checks.embedding` | string | `loaded`（設定完整）/ `not_configured`（三項必填任一未填）/ `error`（服務未初始化） |
 | `checks.metadata_db` | string | `ok` / `error` / `not_initialized` |
 | `checks.llm_config` | string | `ok` / `error` |
 
@@ -251,7 +260,22 @@ Pydantic 驗證失敗時為**物件陣列**（以下為實際 runtime 輸出）�
 | --- | --- |
 | 503 | 任一檢查不是 `ok` / `loaded`；body 同上但 `status` 為 `not_ready` |
 
-`503` 實際範例（未設定 LLM 以外的依賴亦未就緒時）：
+`503` 範例一：Embedding 未設定（例如直接使用 `.env.example` 啟動）：
+
+```json
+{
+  "status": "not_ready",
+  "checks": {
+    "qdrant": "ok",
+    "collection": "unknown",
+    "embedding": "not_configured",
+    "metadata_db": "ok",
+    "llm_config": "error"
+  }
+}
+```
+
+`503` 範例二：以 `SKIP_STARTUP_SERVICES=1` 啟動（僅測試用，核心服務未初始化）：
 
 ```json
 {
@@ -323,11 +347,11 @@ Body（multipart form fields）
 | --- | --- |
 | 400 | `EMPTY_DOCUMENT`：檔案空白或解析後無有效文字 |
 | 400 | `CORRUPT_PDF` / `ENCRYPTED_PDF` / `NO_EXTRACTABLE_TEXT`：PDF 無法處理 |
-| 409 | `DUPLICATE_DOCUMENT`：相同 SHA-256 已存在，`details.document_id` 為既有文件 |
+| 409 | `DUPLICATE_DOCUMENT`：相同 SHA-256 已存在且狀態為 `indexing` / `indexed`，`details.document_id` 為既有文件 |
 | 415 | `UNSUPPORTED_FILE_TYPE`：不支援的副檔名 |
 | 422 | 未提供 `file` 欄位 |
-| 500 | `EMBEDDING_ERROR`：Embedding 失敗（含單一 chunk 超過 token 上限） |
-| 503 | `VECTOR_STORE_ERROR` / `COLLECTION_MISMATCH`：Qdrant 不可用或不相容 |
+| 500 | `EMBEDDING_ERROR`：Embedding 未設定、API 呼叫失敗或單一 chunk 超過字元上限 |
+| 503 | `VECTOR_STORE_ERROR`：Qdrant 不可用 |
 
 ### Notes
 
@@ -335,6 +359,11 @@ Body（multipart form fields）
   在程式碼中沒有任何呼叫點，handler 會直接把整個檔案讀入記憶體。**413 不會發生。**
 - 重複判定依據是**原始 bytes 的 SHA-256**，與檔名無關。
 - 索引失敗時會回滾 Qdrant points，但 SQLite 註冊列會保留為 `failed` 並記錄 `error_message`。
+- **`failed` 記錄可直接重試**（v1.3.1 起）：修正原因（例如補上 Embedding 設定）後重新上傳同一檔案，
+  會沿用原 `document_id` 重新索引並回 `201`；重試前先刪除該 `document_id` 的殘留 Qdrant points 與上傳檔案，
+  因此不會產生重複的 chunk、向量或 SQLite 記錄。檔名以本次上傳為準。重試再次失敗時仍為同一筆 `failed`。
+  v1.3.0 以前需先 `DELETE /api/documents/{document_id}` 再上傳。
+- 狀態為 `indexing`（含並行的另一個重試）或 `indexed` 的重複上傳仍回 `409`，不會觸發清除或重新索引。
 
 ---
 
@@ -517,8 +546,9 @@ Body
 | --- | --- |
 | 422 | `question` 缺少 / 空白 / 超過 2000 字元；`top_k < 1`（detail 為陣列） |
 | 422 | `top_k` 超過上限（detail 為字串 `"top_k 不可超過 10。"`） |
-| 500 | `EMBEDDING_ERROR` |
-| 503 | `VECTOR_STORE_ERROR` / `COLLECTION_MISMATCH` |
+| 422 | 問題超過 Embedding 字元上限（detail 為字串，含實際上限；見 [Request 驗證](#request-驗證)） |
+| 500 | `EMBEDDING_ERROR`：Embedding 未設定或 API 呼叫失敗 |
+| 503 | `VECTOR_STORE_ERROR`：Qdrant 不可用 |
 
 ### Notes
 
@@ -605,11 +635,11 @@ Body
 
 | Status | Condition |
 | --- | --- |
-| 422 | 同 `/api/retrieve` 的兩種 422 |
-| 500 | `EMBEDDING_ERROR` |
+| 422 | 同 `/api/retrieve` 的三種 422 |
+| 500 | `EMBEDDING_ERROR`：Embedding 未設定或 API 呼叫失敗 |
 | 502 | `LLM_SERVICE_ERROR`：連線失敗或 Provider 回錯 |
 | 502 | `LLM_EMPTY_RESPONSE`：LLM 回傳空 choices 或空內容 |
-| 503 | `VECTOR_STORE_ERROR` / `COLLECTION_MISMATCH` |
+| 503 | `VECTOR_STORE_ERROR`：Qdrant 不可用 |
 | 503 | `LLM_NOT_CONFIGURED`：缺少 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL` |
 | 504 | `LLM_TIMEOUT` |
 
@@ -656,7 +686,7 @@ Body
   `rerank_top_n`，模型 `BAAI/bge-reranker-base`）。`/api/retrieve` 與 `/api/query`
   **不支援、也不執行 rerank**，其排序仍完全由 raw vector score 決定。
   rerank 位於 admission **之後**，不具 admission 或過濾權限（結構性保證，見
-  [v1.2.1 rerank design](v1.2.1-rerank-design.md)）。該能力在既有 86 ms latency
+  [v1.2.1 rerank design](design/v1.2.1-rerank-design.md)）。該能力在既有 86 ms latency
   constraint 下不具 production 可行性，且品質改善尚未正式成立。
 - Production 目前可調的檢索參數只有 `top_k`、`RETRIEVAL_SCORE_THRESHOLD`
   與候選數策略；`strategy`、`exact_match_boost`、`confusable_penalty`、`identifier_vector_floor`
@@ -1178,9 +1208,9 @@ Agent 的入口為 `python -m evaluation.v12.agent.cli`（`optimize` / `show` �
 
 ---
 
-# PROJECT_SPEC vs Current Code Differences
+# v1.0 Project Spec vs Current Code Differences
 
-[PROJECT_SPEC.md](../PROJECT_SPEC.md) §19 記載 7 個 endpoint，目前程式碼註冊 23 個。
+[v1.0 專案規格](history/v1.0/project-spec.md)（原 `PROJECT_SPEC.md`）§19 記載 7 個 endpoint，目前程式碼註冊 23 個。
 以下為稽核出的差異；**PROJECT_SPEC 保留為 v1.0 歷史規格，不因此重寫**。
 
 ### 1. PROJECT_SPEC 有、current code 不會產生的行為
@@ -1201,7 +1231,7 @@ PROJECT_SPEC 完全沒有記載 **16 個 `/api/optimizer/*` endpoint**：
 - Deployment Admin（7）：`/deployments`、`/deployments/{operation_id}`、`/alias/status`、
   `/alias/initialize`、`/candidates/{candidate_id}/apply`、`/rollback`、`/reconcile`
 
-> [v1.1-retrieval-optimizer-architecture.md](v1.1-retrieval-optimizer-architecture.md) 中的端點表
+> [v1.1-retrieval-optimizer-architecture.md](design/v1.1-retrieval-optimizer-architecture.md) 中的端點表
 > 是 design-time 產物，其 route 清單與目前實際註冊的 16 個 optimizer endpoint 不一致
 > （包含從未實作的 route，且 path 命名亦有 drift）。請以本文件為準。
 
@@ -1218,7 +1248,7 @@ PROJECT_SPEC 完全沒有記載 **16 個 `/api/optimizer/*` endpoint**：
 | --- | --- | --- |
 | `/api/query` LLM 未設定 | 未記載 | **503 `LLM_NOT_CONFIGURED`** |
 | `/api/query` LLM 逾時 / 錯誤 / 空回應 | 未記載 | **504** / **502** / **502** |
-| `/api/retrieve` 錯誤碼 | §19.6 未列出任何 status | 實際有 422 / 500 / 503 |
+| `/api/retrieve` 錯誤碼 | §19.6 未列出任何 status | 實際有 422（含問題字元上限）/ 500 / 503 |
 | `DELETE /api/documents/{id}` | 只記載 204 / 404 | 另有 **503**（Qdrant 刪除失敗） |
 | `GET /api/documents` | 未標示成功碼 | 200 |
 | `top_k` 上限 | §19.7 寫死「1 至 10」 | 上限來自 `RETRIEVAL_MAX_TOP_K` 設定，預設 10 |

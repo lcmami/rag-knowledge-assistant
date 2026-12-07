@@ -1,4 +1,4 @@
-"""外部結構化 API corpus 取得與正規化（docs/external-corpus-api-plan.md）。
+"""外部結構化 API corpus 取得與正規化（docs/design/corpus-moj-law-ingestion.md）。
 
 本套件是既有 evaluation pipeline 的**生產者**：把外部來源正規化成磁碟上的
 Markdown，寫進一個 corpus 目錄；其後由既有的

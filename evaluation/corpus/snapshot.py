@@ -1,4 +1,4 @@
-"""Snapshot 產生與 corpus fingerprint（docs/external-corpus-api-plan.md §6、Slice B）。
+"""Snapshot 產生與 corpus fingerprint（docs/design/corpus-moj-law-ingestion.md §6、Slice B）。
 
 把「取得的來源 bytes」變成一份**不可變、可稽核、以 hash 版本化**的 snapshot 目錄：
 
