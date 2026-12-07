@@ -55,6 +55,29 @@ def test_duplicate_upload_returns_409_with_document_id(client):
     assert r2.json()["error"]["details"]["document_id"] == existing_id
 
 
+def test_failed_document_reupload_returns_201_same_id(client, fake_vector_store):
+    """failed 文件可直接重新上傳：回 201、沿用 document_id、列表僅一筆。"""
+    fake_vector_store.upsert_should_fail = True
+    r1 = client.post("/api/documents", files={"file": ("note.md", MD_BYTES, "text/markdown")})
+    assert r1.status_code >= 500
+    listed = client.get("/api/documents").json()
+    assert listed["total"] == 1 and listed["documents"][0]["status"] == "failed"
+    failed_id = listed["documents"][0]["document_id"]
+
+    fake_vector_store.upsert_should_fail = False
+    r2 = client.post("/api/documents", files={"file": ("note.md", MD_BYTES, "text/markdown")})
+    assert r2.status_code == 201
+    assert r2.json()["document_id"] == failed_id
+    assert r2.json()["status"] == "indexed"
+
+    listed = client.get("/api/documents").json()
+    assert listed["total"] == 1 and listed["documents"][0]["status"] == "indexed"
+    assert fake_vector_store.count_by_document_id(failed_id) == r2.json()["chunk_count"]
+
+    r3 = client.post("/api/documents", files={"file": ("note.md", MD_BYTES, "text/markdown")})
+    assert r3.status_code == 409
+
+
 def test_blank_document_returns_400(client):
     """4. 空白文件回 400。"""
     r = client.post(

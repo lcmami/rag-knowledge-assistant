@@ -1,6 +1,6 @@
 """Trial Runner Qdrant 整合測試（Slice 2 §17.5）。
 
-真實 Qdrant + 本機 BGE，使用唯一隔離 Trial collection：
+真實 Qdrant + 真實 Embedding API，使用唯一隔離 Trial collection：
 - 用 tracked demo corpus 建索引、跑 v1.1 dataset、保存 Top-5、EvidenceMatcher 判 relevance。
 - 產生 Metrics 與 Report。
 - Trial collection 最後清理，無殘留。

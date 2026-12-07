@@ -157,6 +157,31 @@ class DocumentRepository:
             conn.commit()
         return self.get(document_id)  # type: ignore[return-value]
 
+    def claim_failed_for_retry(
+        self,
+        document_id: str,
+        *,
+        filename: str,
+        file_type: str,
+        file_size: int,
+        storage_path: str | None,
+    ) -> bool:
+        """將 status=failed 的記錄原子地改回 indexing，供同一份檔案安全重試。
+
+        僅在記錄仍為 failed 時成功（回傳 True）；其他狀態或已被並行重試搶先
+        取得時回傳 False，呼叫端應視為重複上傳。沿用原 document_id，
+        因此不會新增第二筆 SQLite 記錄。
+        """
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE documents SET status='indexing', filename=?, file_type=?, "
+                "file_size=?, storage_path=?, chunk_count=0, error_message=NULL, "
+                "updated_at=? WHERE id=? AND status='failed'",
+                (filename, file_type, file_size, storage_path, _now(), document_id),
+            )
+            conn.commit()
+            return cur.rowcount == 1
+
     def mark_indexed(self, document_id: str, chunk_count: int) -> None:
         with self._connect() as conn:
             conn.execute(

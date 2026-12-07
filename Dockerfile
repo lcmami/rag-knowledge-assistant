@@ -2,10 +2,12 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# 系統相依（PyMuPDF 等）
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential \
-    && rm -rf /var/lib/apt/lists/*
+# 所有 Python 相依（含 PyMuPDF）在 linux/amd64、linux/arm64 皆有預編譯 wheel，
+# 不需安裝 build-essential。Production image 不含 torch / sentence-transformers
+# （僅離線 rerank 評估使用，見 pyproject.toml 的 [rerank] extra）。
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
 
 COPY pyproject.toml ./
 RUN pip install --no-cache-dir .

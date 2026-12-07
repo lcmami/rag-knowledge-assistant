@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -80,6 +81,19 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 60
     llm_temperature: float = 0.0
     llm_max_tokens: int = 1000
+
+    @field_validator("embedding_dimension", mode="before")
+    @classmethod
+    def _blank_dimension_means_unset(cls, value):
+        """``EMBEDDING_DIMENSION=``（.env.example 原樣複製）視為未設定（0）。
+
+        未設定時 API 仍可啟動、``/ready`` 回 ``embedding: not_configured``；
+        若不轉換，空字串會在 Settings 驗證階段讓整個服務無法啟動。
+        不使用全域 ``env_ignore_empty``：``EMBEDDING_QUERY_INSTRUCTION=`` 的空值是有意義的設定。
+        """
+        if isinstance(value, str) and not value.strip():
+            return 0
+        return value
 
     @property
     def max_upload_size_bytes(self) -> int:

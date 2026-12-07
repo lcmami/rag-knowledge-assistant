@@ -2,7 +2,8 @@
 
 **這是本 repo 唯一會對外部公開 API 發出請求的測試。**
 
-預設**不執行** —— 需顯式 ``-m external_api``，故不會讓預設測試套件變 flaky。
+預設**不執行** —— 需顯式 ``-m external_api``，故不會讓預設測試套件變 flaky
+（v1.3.1 起由 ``tests/conftest.py`` 強制：未明確要求時一律 deselect）。
 該 API 為公開資料、無需認證，測試不含任何 secret。
 
 範圍嚴格限縮為**契約漂移偵測**：endpoint 是單一 bulk ZIP，一次 request 必然取得

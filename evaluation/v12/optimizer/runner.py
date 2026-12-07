@@ -28,6 +28,7 @@ from evaluation.v11.trial_runner import (
     IDENTIFIER_NORMALIZATION_VERSION,
     TrialServiceProvider,
 )
+from evaluation.v12.optimizer.base import CandidateGenerator
 from evaluation.v12.optimizer.grid import GridCandidateGenerator
 
 
@@ -48,7 +49,7 @@ def run_grid_candidates(
     cases: list[EvaluationCaseV11],
     index_universe: list[IndexChunk],
     search_space: dict,
-    candidate_generator: Optional[GridCandidateGenerator] = None,
+    candidate_generator: Optional[CandidateGenerator] = None,
 ) -> list[CandidateOutcome]:
     """對 GridCandidateGenerator 產生的每個 candidate,在既有 index 上跑 evaluation。
 

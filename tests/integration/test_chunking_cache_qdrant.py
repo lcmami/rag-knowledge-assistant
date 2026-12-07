@@ -1,6 +1,6 @@
 """Slice 3 Chunking + Embedding Cache 整合測試（§二十二.11）。
 
-真實 Qdrant + 本機 BGE，跑 slice3-chunking-smoke（current / paragraph / heading + current
+真實 Qdrant + 真實 Embedding API，跑 slice3-chunking-smoke（current / paragraph / heading + current
 threshold variant）：
 - 各 strategy 建索引成功；Index Point Count == Chunk Count。
 - 相同 Chunk Text 重用 Embedding（Trial B 相同 chunk_config → document embedding 全 hit，

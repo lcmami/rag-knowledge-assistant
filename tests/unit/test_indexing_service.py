@@ -110,3 +110,99 @@ def test_qdrant_delete_failure_keeps_sqlite_record(
     # SQLite 記錄與本地檔案都必須保留
     assert repository.get(doc_id) is not None
     assert os.path.isdir(doc_dir)
+
+
+# --- v1.3.1：failed 文件安全重試 ---
+
+
+def _fail_once(indexing_service, fake_vector_store, filename="a.md"):
+    fake_vector_store.upsert_should_fail = True
+    with pytest.raises(VectorStoreError):
+        indexing_service.index_document(filename, MD_BYTES)
+    fake_vector_store.upsert_should_fail = False
+
+
+def test_failed_document_can_be_retried_with_same_id(
+    indexing_service, repository, fake_vector_store
+):
+    """failed 文件以相同內容重新上傳可成功，沿用原 document_id，不新增記錄。"""
+    _fail_once(indexing_service, fake_vector_store)
+    failed = repository.list_all()[0]
+    assert failed.status == "failed"
+
+    record = indexing_service.index_document("a.md", MD_BYTES)
+
+    assert record.id == failed.id
+    assert record.status == "indexed"
+    assert record.error_message is None
+    assert record.chunk_count > 0
+    assert len(repository.list_all()) == 1
+    assert fake_vector_store.count_by_document_id(record.id) == record.chunk_count
+
+
+def test_retry_purges_stale_points_and_files(
+    indexing_service, repository, fake_vector_store, settings
+):
+    """重試前會清除前次殘留的 points 與檔案，避免重複 chunks / 向量。"""
+    _fail_once(indexing_service, fake_vector_store, filename="old-name.md")
+    doc_id = repository.list_all()[0].id
+    # 模擬回滾未完成而殘留的 points
+    fake_vector_store.points[doc_id] = ["stale-1", "stale-2", "stale-3"]
+    old_file = os.path.join(settings.upload_dir, doc_id, "old-name.md")
+    assert os.path.isfile(old_file)
+
+    record = indexing_service.index_document("new-name.md", MD_BYTES)
+
+    assert record.id == doc_id
+    assert record.filename == "new-name.md"
+    assert "stale-1" not in fake_vector_store.points[doc_id]
+    assert fake_vector_store.count_by_document_id(doc_id) == record.chunk_count
+    assert not os.path.exists(old_file)
+    assert os.listdir(os.path.join(settings.upload_dir, doc_id)) == ["new-name.md"]
+
+
+def test_retry_failure_keeps_single_failed_record(
+    indexing_service, repository, fake_vector_store
+):
+    """重試再次失敗時仍只有一筆 failed 記錄，且無殘留 points。"""
+    _fail_once(indexing_service, fake_vector_store)
+    doc_id = repository.list_all()[0].id
+
+    _fail_once(indexing_service, fake_vector_store)
+
+    records = repository.list_all()
+    assert [r.id for r in records] == [doc_id]
+    assert records[0].status == "failed"
+    assert fake_vector_store.count_by_document_id(doc_id) == 0
+
+
+@pytest.mark.parametrize("status", ["indexing", "indexed"])
+def test_non_failed_duplicates_still_rejected(
+    indexing_service, repository, fake_vector_store, status
+):
+    """indexing / indexed 狀態的重複上傳仍回 409，不觸發清除或重新匯入。"""
+    first = indexing_service.index_document("a.md", MD_BYTES)
+    if status == "indexing":
+        with repository._connect() as conn:
+            conn.execute("UPDATE documents SET status='indexing' WHERE id=?", (first.id,))
+            conn.commit()
+    before = fake_vector_store.count_by_document_id(first.id)
+
+    with pytest.raises(DuplicateDocumentError) as excinfo:
+        indexing_service.index_document("a.md", MD_BYTES)
+
+    assert excinfo.value.details.get("document_id") == first.id
+    assert repository.get(first.id).status == status
+    assert fake_vector_store.count_by_document_id(first.id) == before
+
+
+def test_concurrent_retry_claim_is_exclusive(indexing_service, repository, fake_vector_store):
+    """failed → indexing 的取得是原子的：第二個重試者無法再取得，視為重複。"""
+    _fail_once(indexing_service, fake_vector_store)
+    doc_id = repository.list_all()[0].id
+    kwargs = dict(filename="a.md", file_type="text/markdown", file_size=1, storage_path=None)
+
+    assert repository.claim_failed_for_retry(doc_id, **kwargs) is True
+    assert repository.claim_failed_for_retry(doc_id, **kwargs) is False
+    with pytest.raises(DuplicateDocumentError):
+        indexing_service.index_document("a.md", MD_BYTES)

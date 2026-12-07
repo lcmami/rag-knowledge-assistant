@@ -6,6 +6,8 @@
   → Embedding → 寫入 Qdrant → status=indexed。
 - 匯入失敗回滾：刪除該 document_id 已寫入 Qdrant points、保留 SQLite 記錄、status=failed、
   寫入 error_message；單一文件失敗不得使服務停止。
+- 失敗重試：相同內容再次上傳且既有記錄為 failed 時，沿用原 document_id 重新匯入
+  （先清除殘留 points 與檔案）；indexing / indexed 仍回 409。
 - 刪除：先刪 Qdrant points → 再刪本地檔案 → 最後刪 SQLite 記錄；Qdrant 刪除失敗不得先刪 SQLite。
 
 本切片僅支援 Markdown 與 TXT；PDF 留待下一階段。
@@ -95,37 +97,62 @@ class IndexingService:
         # 3. 計算原始 bytes 的 SHA-256
         file_hash = hashlib.sha256(raw_bytes).hexdigest()
 
-        # 4~5. 檢查重複，重複回 409 並附既有 document_id
-        existing = self.repository.get_by_hash(file_hash)
-        if existing is not None:
-            raise DuplicateDocumentError(
-                "此文件已經上傳。",
-                details={"document_id": existing.id},
-            )
+        file_type = _CONTENT_TYPES.get(ext, "application/octet-stream")
 
-        # 6. 建立 registry 記錄，status=indexing
-        document_id = str(uuid.uuid4())
-        storage_path = os.path.join(
-            self.settings.upload_dir, document_id, os.path.basename(filename)
-        )
-        record = self.repository.create(
-            document_id=document_id,
-            filename=filename,
-            file_hash=file_hash,
-            file_type=_CONTENT_TYPES.get(ext, "application/octet-stream"),
-            file_size=len(raw_bytes),
-            status="indexing",
-            storage_path=storage_path,
-        )
+        # 4~5. 檢查重複，重複回 409 並附既有 document_id。
+        #      例外：status=failed 的記錄允許以相同內容安全重試（沿用原 document_id）。
+        existing = self.repository.get_by_hash(file_hash)
+        retry_of_failed = False
+        if existing is not None:
+            document_id = existing.id
+            storage_path = os.path.join(
+                self.settings.upload_dir, document_id, os.path.basename(filename)
+            )
+            if existing.status != "failed" or not self.repository.claim_failed_for_retry(
+                document_id,
+                filename=filename,
+                file_type=file_type,
+                file_size=len(raw_bytes),
+                storage_path=storage_path,
+            ):
+                raise DuplicateDocumentError(
+                    "此文件已經上傳。",
+                    details={"document_id": existing.id},
+                )
+            retry_of_failed = True
+        else:
+            # 6. 建立 registry 記錄，status=indexing
+            document_id = str(uuid.uuid4())
+            storage_path = os.path.join(
+                self.settings.upload_dir, document_id, os.path.basename(filename)
+            )
+            self.repository.create(
+                document_id=document_id,
+                filename=filename,
+                file_hash=file_hash,
+                file_type=file_type,
+                file_size=len(raw_bytes),
+                status="indexing",
+                storage_path=storage_path,
+            )
         logger.info(
-            "開始 indexing document_id=%s filename=%s hash=%s size=%d",
+            "開始 indexing document_id=%s filename=%s hash=%s size=%d retry=%s",
             document_id,
             filename,
             mask_hash(file_hash),
             len(raw_bytes),
+            retry_of_failed,
         )
 
         try:
+            if retry_of_failed:
+                # 6b. 重試前清除前次失敗殘留：Qdrant points（chunk id 為隨機 UUID，
+                #     必須依 document_id 刪除以免重複向量）與本地檔案目錄。
+                self.vector_store.delete_by_document_id(document_id)
+                doc_dir = os.path.dirname(storage_path)
+                if os.path.isdir(doc_dir):
+                    shutil.rmtree(doc_dir)
+
             # 7. 儲存原始檔案至 storage/uploads/{document_id}/
             os.makedirs(os.path.dirname(storage_path), exist_ok=True)
             with open(storage_path, "wb") as f:
