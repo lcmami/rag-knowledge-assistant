@@ -1,4 +1,7 @@
-"""v1.2 Optimizer Grid Runner Smoke Script（最小版,standalone）。
+"""v1.2 Optimizer Grid Runner 測試（v1.3.1：由 standalone script 改為 pytest 測試）。
+
+v1.3.0 時本檔只有 ``main()``（``__main__`` 執行），pytest 收集到 0 個測試，
+README 所列的 Grid Optimizer 實際沒有回歸保護。
 
 目的：確認 :func:`evaluation.v12.optimizer.runner.run_grid_candidates` 能：
 1. 在**既有** baseline index 上跑多個 candidate（不重建 chunk / embedding / collection）。
@@ -13,18 +16,21 @@
   故 generator 會自動跳過該組 → 預期 3 個 candidate。
 
 執行：
-    python tests/unit/test_v12_optimizer_grid_smoke.py
+    pytest tests/unit/test_v12_optimizer_grid_smoke.py
 """
 from __future__ import annotations
 
 import json
 import os
 
+import pytest
+
 from evaluation.v11.case_schema import parse_dataset
 from evaluation.v11.retrieval.config import RetrievalConfig
 from evaluation.v11.retrieval_metrics import IndexChunk, RankedResult
 from evaluation.v11.run_models import TrialConfig
 from evaluation.v11.trial_runner import IndexOutcome
+from evaluation.v12.optimizer.grid import GridCandidateGenerator
 from evaluation.v12.optimizer.runner import run_grid_candidates
 from tests.unit.v11_fakes import FakeTrialServiceProvider
 
@@ -127,75 +133,134 @@ def _load_tune_cases(limit: int = 10) -> list:
     return tune_cases[:limit]
 
 
-def main() -> None:
-    """Smoke test：跑 grid candidates,輸出每個 candidate 的 top_k / score_threshold / MRR / hash。"""
+BASELINE_RC = {
+    "strategy": "dense",
+    "top_k": 5,
+    "score_threshold": 0.55,
+    "candidate_multiplier": 3,
+    "candidate_cap": 50,
+}
+SEARCH_SPACE = {"top_k": [5, 7], "score_threshold": [0.45, 0.55]}
+
+
+# --------------------------------------------------------------------------
+# GridCandidateGenerator
+# --------------------------------------------------------------------------
+def test_generator_yields_cartesian_product_without_baseline():
+    baseline = RetrievalConfig.from_raw(BASELINE_RC)
+    combos = {(c.top_k, c.score_threshold) for c in GridCandidateGenerator().generate(baseline, SEARCH_SPACE)}
+    assert combos == {(5, 0.45), (7, 0.45), (7, 0.55)}
+
+
+def test_generator_missing_dimension_uses_baseline_value():
+    baseline = RetrievalConfig.from_raw(BASELINE_RC)
+    out = list(GridCandidateGenerator().generate(baseline, {"top_k": [3, 5]}))
+    assert [(c.top_k, c.score_threshold) for c in out] == [(3, 0.55)]
+
+
+def test_generator_empty_search_space_yields_nothing():
+    baseline = RetrievalConfig.from_raw(BASELINE_RC)
+    assert list(GridCandidateGenerator().generate(baseline, {})) == []
+
+
+def test_generator_preserves_other_fields_and_does_not_mutate_baseline():
+    baseline = RetrievalConfig.from_raw(BASELINE_RC)
+    before = baseline.to_canonical_dict()
+    for cand in GridCandidateGenerator().generate(baseline, SEARCH_SPACE):
+        d, b = cand.to_canonical_dict(), baseline.to_canonical_dict()
+        for key in set(b) - {"top_k", "score_threshold"}:
+            assert d[key] == b[key], key
+    assert baseline.to_canonical_dict() == before
+
+
+# --------------------------------------------------------------------------
+# run_grid_candidates（FakeTrialServiceProvider；不連 Qdrant / Embedding / LLM）
+# --------------------------------------------------------------------------
+@pytest.fixture
+def grid_run():
     baseline_trial = _make_baseline_trial()
     cases = _load_tune_cases(limit=10)
     index_universe = _make_index_universe(n=20)
-
     provider = FakeTrialServiceProvider(
         point_count=len(index_universe),
         results_for=_make_results_for,
         universe_for=lambda c, _c: index_universe,
     )
-
-    # 1. 建立 baseline index（只建一次,所有 candidate 共用）。
     idx = provider.build_index(COLLECTION_NAME, baseline_trial, files=[])
     assert isinstance(idx, IndexOutcome)
-    assert idx.point_count == len(index_universe)
-    assert provider.collection_exists(COLLECTION_NAME)
-
-    # 2. 取得 index universe（所有 candidate 共用）。
     universe = provider.index_manifest(COLLECTION_NAME)
-    assert len(universe) == len(index_universe)
-
-    # 3. 跑 grid candidates。
-    search_space = {
-        "top_k": [5, 7],
-        "score_threshold": [0.45, 0.55],
-    }
     outcomes = run_grid_candidates(
         baseline_trial=baseline_trial,
         collection_name=COLLECTION_NAME,
         provider=provider,
         cases=cases,
         index_universe=universe,
-        search_space=search_space,
+        search_space=SEARCH_SPACE,
     )
+    return provider, cases, outcomes
 
-    # 4. 驗證：baseline (5, 0.55) 應被跳過 → 預期 3 個 candidate。
-    assert len(outcomes) == 3, f"預期 3 個 candidate,實際 {len(outcomes)}"
 
-    # 5. 驗證：所有 candidate 共用同一個 collection（index 被重用）。
-    assert provider.build_calls == ["baseline-dense"], (
-        f"build_index 只應被呼叫一次,實際 {provider.build_calls}"
+def test_tune_cases_are_loaded():
+    cases = _load_tune_cases(limit=10)
+    assert len(cases) == 10
+    assert all(c.split == "tune" for c in cases)
+
+
+def test_runner_skips_baseline_and_evaluates_three_candidates(grid_run):
+    _, _, outcomes = grid_run
+    combos = {(o.retrieval_config["top_k"], o.retrieval_config["score_threshold"]) for o in outcomes}
+    assert combos == {(5, 0.45), (7, 0.45), (7, 0.55)}
+
+
+def test_runner_reuses_existing_index(grid_run):
+    provider, _, _ = grid_run
+    assert provider.build_calls == ["baseline-dense"]
+
+
+def test_runner_reports_existing_metrics_for_each_candidate(grid_run):
+    _, _, outcomes = grid_run
+    for outcome in outcomes:
+        names = {m.metric_name for m in outcome.metrics}
+        assert "mrr" in names
+        mrr = next(m for m in outcome.metrics if m.metric_name == "mrr")
+        assert mrr.value is None or 0.0 <= mrr.value <= 1.0
+
+
+def test_runner_candidate_hashes_are_unique_and_stable(grid_run):
+    _, _, outcomes = grid_run
+    hashes = [o.candidate_hash for o in outcomes]
+    assert len(set(hashes)) == len(hashes)
+    provider2 = FakeTrialServiceProvider(
+        point_count=20,
+        results_for=_make_results_for,
+        universe_for=lambda c, _c: _make_index_universe(20),
     )
-
-    # 6. 驗證：每個 candidate 都有 MRR metric。
-    for outcome in outcomes:
-        metric_names = {m.metric_name for m in outcome.metrics}
-        assert "mrr" in metric_names, f"candidate {outcome.candidate_hash} 缺少 mrr metric"
-
-    # 7. 輸出結果。
-    print(f"\n=== Grid Runner Smoke Test ===")
-    print(f"collection_name: {COLLECTION_NAME}")
-    print(f"baseline: top_k=5, score_threshold=0.55")
-    print(f"search_space: {search_space}")
-    print(f"cases: {len(cases)} (tune 前 10)")
-    print(f"candidate_count: {len(outcomes)}")
-    print(f"build_index_calls: {provider.build_calls} (應只有 baseline)")
-    print()
-    print(f"{'top_k':>6} {'score_threshold':>16} {'MRR':>10} {'candidate_hash':>20}")
-    print("-" * 60)
-    for outcome in outcomes:
-        rc = outcome.retrieval_config
-        mrr_metric = next(m for m in outcome.metrics if m.metric_name == "mrr")
-        mrr_val = mrr_metric.value if mrr_metric.value is not None else float("nan")
-        print(
-            f"{rc['top_k']:>6} {rc['score_threshold']:>16} {mrr_val:>10.4f} "
-            f"{outcome.candidate_hash[:16]:>20}"
-        )
+    provider2.build_index(COLLECTION_NAME, _make_baseline_trial(), files=[])
+    again = run_grid_candidates(
+        baseline_trial=_make_baseline_trial(),
+        collection_name=COLLECTION_NAME,
+        provider=provider2,
+        cases=_load_tune_cases(limit=10),
+        index_universe=provider2.index_manifest(COLLECTION_NAME),
+        search_space=SEARCH_SPACE,
+    )
+    assert [o.candidate_hash for o in again] == hashes
 
 
-if __name__ == "__main__":
-    main()
+def test_runner_accepts_injected_generator(grid_run):
+    provider, cases, _ = grid_run
+
+    class OnlyOne:
+        def generate(self, baseline, search_space):
+            yield RetrievalConfig.from_raw({**BASELINE_RC, "top_k": 9})
+
+    outcomes = run_grid_candidates(
+        baseline_trial=_make_baseline_trial(),
+        collection_name=COLLECTION_NAME,
+        provider=provider,
+        cases=cases,
+        index_universe=provider.index_manifest(COLLECTION_NAME),
+        search_space=SEARCH_SPACE,
+        candidate_generator=OnlyOne(),
+    )
+    assert [o.retrieval_config["top_k"] for o in outcomes] == [9]

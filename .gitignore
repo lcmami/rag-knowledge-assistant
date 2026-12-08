@@ -53,9 +53,9 @@ evaluation/corpora/*/.*.tmp/
 # 向量資料庫本地儲存（若以本地目錄掛載時）
 qdrant_storage/
 
-# 測試產物
-test-results/
-playwright-report/
+# v1.2.1 rerank 量測腳本（已封存）的本機工作目錄（embedding cache 等）。
+.r2-latency-workdir/
+evaluation/_r05_audit_workdir/
 
 # Hugging Face / 模型快取
 .cache/

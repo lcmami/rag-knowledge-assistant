@@ -8,6 +8,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.config import Settings
+from app.api.retrieve import validate_question_length
 from app.dependencies import get_rag_service, get_settings
 from app.schemas.query import QueryRequest, QueryResponse, QuerySource
 from app.services.rag_service import RagService
@@ -28,6 +29,7 @@ async def query(
             status_code=422,
             detail=f"top_k 不可超過 {settings.retrieval_max_top_k}。",
         )
+    validate_question_length(payload.question, settings)
 
     result = await rag_service.answer(payload.question, top_k)
     return QueryResponse(

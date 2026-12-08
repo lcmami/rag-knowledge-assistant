@@ -1,4 +1,4 @@
-"""v1.1 Slice 0 Baseline 整合測試（真實 BGE + 隔離 Qdrant）。
+"""v1.1 Slice 0 Baseline 整合測試（真實 Embedding API + 隔離 Qdrant）。
 
 驗證 Baseline 評估流程可完整跑完、輸出 Top-5 與真實分數、報告記錄 E102/D900 實際排名，
 且**不碰正式 factory_knowledge**、評估後不留孤兒 collection。
@@ -7,7 +7,7 @@
 
 執行：
     pytest -m integration tests/integration/test_baseline_evaluation.py
-（需先啟動 localhost Qdrant 且已快取 BGE 模型；未就緒時整個模組 skip 而非失敗。）
+（需 Qdrant 與 Embedding API；前置條件與 skip／fail 規則見 tests/prerequisites.py。）
 """
 from __future__ import annotations
 

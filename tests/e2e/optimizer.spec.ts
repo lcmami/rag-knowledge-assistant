@@ -184,4 +184,25 @@ test.describe("Retrieval Optimizer UI", () => {
     expect(applyCalls).toBe(2);
     expect(applyRequestBody.idempotency_key).toBe(firstIdem);
   });
+
+  // v1.3.1 回歸：作用中子分頁在滑鼠停留時不得被全域 button:hover 蓋成空白藍色方塊
+  test("16.8 active subtab stays readable while hovered (no blue box)", async ({ page }) => {
+    await F.installRoutes(page);
+    await F.openOptimizer(page);
+    for (const sub of ["search", "review", "deploy", "overview"]) {
+      const tab = page.locator(`.subtab[data-sub="${sub}"]`);
+      await tab.click();
+      await tab.hover();
+      await expect(tab).toHaveClass(/active/);
+      const style = await tab.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { bg: cs.backgroundColor, color: cs.color };
+      });
+      expect(style.bg).toBe("rgba(0, 0, 0, 0)");
+      expect(style.color).not.toBe(style.bg);
+    }
+    const top = page.locator('.tab[data-tab="optimizer"]');
+    await top.hover();
+    expect(await top.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  });
 });

@@ -78,6 +78,8 @@ body {
   border-bottom: 2px solid transparent;
 }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+/* 覆寫全域 button:hover 的藍底，避免滑鼠停在分頁上時文字與背景同色。 */
+.tab:hover { background: none; color: var(--primary-dark); }
 
 main { max-width: 960px; margin: 0 auto; padding: 16px; }
 
@@ -198,7 +200,7 @@ td.empty { text-align: center; color: var(--muted); }
   border-bottom: 2px solid transparent;
 }
 .subtab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
-.subtab:hover { color: var(--primary-dark); }
+.subtab:hover { background: none; color: var(--primary-dark); }
 
 .subpanel { display: none; }
 .subpanel.active { display: block; }

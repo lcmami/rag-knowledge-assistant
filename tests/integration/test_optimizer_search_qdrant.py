@@ -1,6 +1,6 @@
 """Slice 5 Optimizer Search 整合測試（§25.8）。
 
-真實 Qdrant + 本機 BGE、隔離 ``optimizer_`` collection，驗證：
+真實 Qdrant + 真實 Embedding API、隔離 ``optimizer_`` collection，驗證：
 
 - 小型搜尋空間、兩種 chunk strategy、dense + identifier_aware、floor 0.4 / 0.5。
 - tune / validation / test split 嚴格隔離。

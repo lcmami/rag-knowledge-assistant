@@ -1,0 +1,6 @@
+# 確保在 Windows（core.autocrlf=true）checkout 後，容器與 Linux 主機執行的檔案仍為 LF。
+# deploy.sh 若被轉成 CRLF，bash 會在 `set -euo pipefail` 等行失敗。
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf
+.env.example text eol=lf

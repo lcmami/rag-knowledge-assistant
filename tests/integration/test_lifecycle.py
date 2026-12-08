@@ -1,7 +1,7 @@
 """文件生命週期整合測試（本階段 §四）。
 
 將 scripts/verify_lifecycle.py 中最關鍵的行為固化為正式 integration test：
-真實 Qdrant Server + 真實 SQLite 暫存 DB + 真實 storage 暫存目錄 + 真實 bge-small-zh 模型。
+真實 Qdrant Server + 真實 SQLite 暫存 DB + 真實 storage 暫存目錄 + 真實 Embedding API（v1.3 起；先前為本機 bge-small-zh）。
 不呼叫 LLM。
 
 執行：

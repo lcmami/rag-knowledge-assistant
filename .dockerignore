@@ -1,10 +1,25 @@
-# 不把本機開發／測試產物與相依放進 build context / image。
+# 不把本機開發／測試產物、相依與秘密放進 build context / image。
 .venv/
 node_modules/
 .git/
+.github/
+.claude/
 .pytest_cache/
 **/__pycache__/
 *.pyc
+*.egg-info/
+*.bundle
+
+# 環境檔（絕不進 image；容器以 docker compose 的 env_file 注入）
+.env
+.env.*
+
+# 本機執行期資料（容器以 app_storage volume 持久化 /app/storage）
+storage/
+qdrant_storage/
+
+# 文件與截圖（image 不需要）
+docs/
 
 # v1.1 Optimizer 本機產物（DB / report / demo fixture）——絕不進 image。
 evaluation/runs/
@@ -20,6 +35,17 @@ evaluation/.pytest-tmp/
 *.deployment.db
 *.embedding-cache.db
 
+# External corpus 的 raw 來源檔（每份 snapshot 約 31 MB；git 亦不追蹤）與暫存目錄。
+evaluation/corpora/*/*/raw/
+evaluation/corpora/*/.*.tmp/
+
+# v1.2.1 rerank 量測腳本的本機工作目錄。
+.r2-latency-workdir/
+evaluation/_r05_audit_workdir/
+
+# 已封存的歷史腳本（不屬於執行期或 optimizer-cli 工具）。
+scripts/archive/
+
 # 測試 / 前端測試工具
 tests/
 playwright.config.ts
@@ -27,6 +53,3 @@ package.json
 package-lock.json
 playwright-report/
 test-results/
-
-# 環境檔（絕不進 image）
-.env

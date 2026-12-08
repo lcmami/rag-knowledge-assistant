@@ -1,6 +1,6 @@
 """RAG 整合測試（Phase 5 §16.1）。
 
-真實 Qdrant + 真實 BGE Embedding + 真實 SQLite + 真實 sample 文件（MD/TXT/PDF）
+真實 Qdrant + 真實 Embedding API + 真實 SQLite + 真實 sample 文件（MD/TXT/PDF）
 + Fake LLM Client（不需外部 LLM endpoint）。
 
 驗證：answerable 實際檢索、真實 Context 傳入 Fake LLM、有效 [S1] 回正確來源、

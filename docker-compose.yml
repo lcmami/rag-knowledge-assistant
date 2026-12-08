@@ -7,22 +7,26 @@ services:
       - .env
     depends_on:
       - qdrant
+    # 讓容器可用 host.docker.internal 連到主機上的服務（例如本機 Ollama Embedding）。
+    # Docker Desktop（Windows / macOS）原本即支援；Linux Docker Engine 需此設定。
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - hf_cache:/root/.cache/huggingface
       - app_storage:/app/storage
     environment:
+      # 覆寫 .env 的 QDRANT_URL（.env 預設為本機 venv 用的 localhost）。
       - QDRANT_URL=http://qdrant:6333
-      - HF_HOME=/root/.cache/huggingface
 
   qdrant:
-    image: qdrant/qdrant:latest
+    # 固定為 v1.3.0 實測通過的版本（docs/v1.3-runtime-verification.md）；升級前請先重跑整合測試。
+    image: qdrant/qdrant:v1.20.3
     ports:
       - "6333:6333"
       - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
 
-  # 可選的「一次性」Optimizer CLI（Slice 8 §十五）：
+  # 可選的「一次性」Optimizer CLI：
   #   - 只在 `--profile cli` 時建立，**不**隨 `docker compose up` 啟動（不影響既有流程）。
   #   - 無常駐 worker、無 Redis / broker；用完即止（`run --rm`）。
   #   - 與 api 共用同一 image 與 app_storage volume，CLI 產出的 DB/報表落在持久化 storage，
@@ -35,18 +39,19 @@ services:
   optimizer-cli:
     build: .
     profiles: ["cli"]
+    env_file:
+      - .env
     depends_on:
       - qdrant
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - hf_cache:/root/.cache/huggingface
       - app_storage:/app/storage
     environment:
       - QDRANT_URL=http://qdrant:6333
-      - HF_HOME=/root/.cache/huggingface
     entrypoint: []
     command: ["python", "-c", "print('optimizer-cli：以 docker compose --profile cli run --rm optimizer-cli <command> 執行離線工具')"]
 
 volumes:
   qdrant_data:
-  hf_cache:
   app_storage:

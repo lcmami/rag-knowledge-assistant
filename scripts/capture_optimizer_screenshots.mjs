@@ -1,19 +1,24 @@
-// 擷取 Retrieval Optimizer UI 的 demo 截圖（Slice 8 §十九）。
+// 擷取 Retrieval Optimizer UI 的 demo 截圖（v1.1 Slice 8 §十九）。
+//
+// v1.3.1：v1.3 起前端資源改為相對路徑，正式入口為 `/`；改由 `/` 載入
+// （先前開 `/static/index.html` 會讓 static/app.js 解析成 /static/static/app.js 而 404）。
 //
 // 使用真實 FastAPI + 真實 read-only API，資料來自 seeder 產生的 demo fixture
 // （demo_fixture=true，非真實 production run）。不需 Qdrant / LLM。
 //
 // 前置：先產生 fixture：
 //   .venv/Scripts/python -m scripts.seed_optimizer_ui_demo --output-dir evaluation/demo --overwrite
-// 執行：
+// 執行（預設覆寫 docs/screenshots/ 內受追蹤的 v1.1-*.png；可用 SCREENSHOT_OUT_DIR 改輸出位置）：
 //   node scripts/capture_optimizer_screenshots.mjs
+//   SCREENSHOT_OUT_DIR=/tmp/shots node scripts/capture_optimizer_screenshots.mjs
 import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
 const PORT = 8097;
 const PY = process.platform === "win32" ? ".venv\\Scripts\\python.exe" : ".venv/bin/python";
-const OUT = "docs/screenshots";
+const OUT = process.env.SCREENSHOT_OUT_DIR || "docs/screenshots";
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const env = {
@@ -32,7 +37,7 @@ const server = spawn(PY, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1"
 async function waitReady() {
   for (let i = 0; i < 60; i++) {
     try {
-      const r = await fetch(`${BASE}/static/index.html`);
+      const r = await fetch(`${BASE}/`);
       if (r.ok) return;
     } catch (_) { /* not up yet */ }
     await sleep(500);
@@ -42,9 +47,10 @@ async function waitReady() {
 
 async function main() {
   await waitReady();
+  mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
-  await page.goto(`${BASE}/static/index.html`);
+  await page.goto(`${BASE}/`);
   await page.click('.tab[data-tab="optimizer"]');
   await page.waitForSelector("#opt-subpanel-overview .opt-card");
   await page.screenshot({ path: `${OUT}/v1.1-optimizer-overview.png`, fullPage: true });

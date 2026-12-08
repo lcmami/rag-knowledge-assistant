@@ -1,0 +1,98 @@
+name: CI
+
+# 只執行不依賴外部模型、API Key 或付費服務的檢查：
+# - Unit tests（Fake Embedding / Fake Vector Store / in-memory Qdrant；不下載任何模型）
+# - Playwright E2E（API 以 page.route mock；不需 Qdrant / Embedding / LLM）
+# - Docker image build + compose 設定驗證
+# 整合測試（真實 Qdrant + Embedding API）與 LLM smoke 需本機服務，不在 CI 執行。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Unit tests
+        # 不安裝 [rerank]：需要 torch 的 rerank 單元測試會明確 skip（requires_torch）。
+        run: python -m pytest tests/unit -q -p no:cacheprovider
+
+  e2e:
+    name: E2E (Playwright, mocked API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - name: Install
+        run: |
+          python -m pip install -e .
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright
+        env:
+          CI: "1"
+          OPT_E2E_PYTHON: python
+        run: npx playwright test
+
+  docker:
+    name: Docker build & deploy config
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shell syntax
+        run: bash -n deploy.sh
+      - name: Compose config
+        run: |
+          cp .env.example .env
+          docker compose config -q
+      - name: Build image
+        run: docker build -t factory-rag-assistant:ci .
+      - name: Image smoke (no external services)
+        # 不設定 Embedding / Qdrant：服務仍須能啟動並回應 /health（/ready 為 503 屬預期）。
+        run: |
+          docker run -d --name api-smoke -p 8000:8000 --env-file .env factory-rag-assistant:ci
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/health; then echo; break; fi
+            sleep 2
+          done
+          curl -sf http://localhost:8000/health
+          code=$(curl -s -o ready.json -w '%{http_code}' http://localhost:8000/ready); cat ready.json; echo
+          test "$code" = "503"
+          grep -q '"embedding":"not_configured"' ready.json
+      - name: Image smoke logs
+        if: always()
+        run: docker logs api-smoke || true

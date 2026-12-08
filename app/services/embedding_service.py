@@ -21,6 +21,9 @@ from app.core.exceptions import EmbeddingError
 
 
 class EmbeddingService:
+    #: 供 evaluation 層 Embedding Fingerprint 識別向量來源（v1.3.1）。
+    provider = "openai_compatible"
+
     def __init__(
         self,
         model_name: str,
@@ -33,6 +36,8 @@ class EmbeddingService:
         self.model_name = model_name
         self.query_instruction = query_instruction
         self.max_tokens = max_tokens
+        # 僅供 fingerprint 區分不同 endpoint（會先去除帳密 / query string）；不含 api_key。
+        self.base_url = base_url
         self._dimension = dimension
         # 延遲建立 client：未設定 base_url / api_key 時允許建構（測試 / 設定未就緒），
         # 實際呼叫時再拋 EmbeddingError。

@@ -1,6 +1,6 @@
 """Slice 4 Identifier-aware Retrieval 整合測試（§二十一.9）。
 
-真實 Qdrant + 本機 BGE，於隔離 ``optimizer_`` collection 驗證：
+真實 Qdrant + 真實 Embedding API，於隔離 ``optimizer_`` collection 驗證：
 
 - identifiers keyword payload index 存在（filtered vector search 可用）。
 - Dense strategy 與正式 RetrievalService 排序 / 分數一致（parity；不斷言固定向量分數）。

@@ -1,6 +1,6 @@
 """Retrieval 整合測試（Phase 4 §10.3）。
 
-真實 Qdrant Server + 真實 BGE Embedding + 真實 SQLite + 真實 storage 暫存目錄，
+真實 Qdrant Server + 真實 Embedding API + 真實 SQLite + 真實 storage 暫存目錄，
 匯入 Markdown / TXT / PDF 各一份，透過 /api/retrieve 驗證跨格式檢索與 PDF 頁碼。
 不呼叫 LLM，使用獨立 collection，teardown 清除，不污染 factory_knowledge。
 
