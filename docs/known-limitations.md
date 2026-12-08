@@ -78,6 +78,7 @@
     `/api/query` 回 `LLM_EMPTY_RESPONSE`；需調高上限或使用非 reasoning 模型。
 33. 自高於 v1.20.3 的 `qdrant:latest` 降版的升級情境未實測（見 [deployment.md §6](deployment.md#6-自-v130-升級)）。
 34. 授權尚未定案：repository 沒有 LICENSE；PDF 解析依賴 PyMuPDF（AGPL-3.0 / 商業雙授權）；
-    [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md) 對 SciFact 標示的 CC BY-NC 2.0 與上游目前的
-    LICENSE.md（claims：CC BY 4.0；corpus abstracts：ODC-By 1.0）不一致，待確認後更新。
+    SciFact 各發布管道的授權標示不一致（CC BY-NC 2.0／CC BY 4.0 + ODC-By 1.0／CC BY-SA 4.0），
+    本專案以最嚴格的 CC BY-NC 2.0 保守標示並記錄差異（見 [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md#scifact-授權標示差異)），
+    未排除授權風險。
 35. `evaluation/v11/rerank_fingerprint.py` 讀取 sentence-transformers 已棄用的 `max_length` 屬性（DeprecationWarning）。

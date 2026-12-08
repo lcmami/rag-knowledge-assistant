@@ -11,8 +11,18 @@
 
 ## 授權
 
-SciFact 資料以 **Creative Commons Attribution-NonCommercial 2.0（CC BY-NC 2.0）** 釋出：
+本目錄以 **Creative Commons Attribution-NonCommercial 2.0（CC BY-NC 2.0）** 標示：
 可在**非商業用途**下重製與改作，但必須標示來源。
+
+SciFact 在不同發布管道的授權標示並不一致（2026-12-08 查證）：
+
+- allenai/scifact 2020-07-30 版 `LICENSE.md`（BEIR 收錄時的條款）：資料集整體 CC BY-NC 2.0。
+- allenai/scifact 2023-09-28 起的 `LICENSE.md`：claims 與 evidence 標註 CC BY 4.0；corpus 摘要（S2ORC）ODC-By 1.0。
+- BEIR README 與官方 `scifact.zip`：未另行標示資料授權。
+- Hugging Face `BeIR/scifact` dataset card：`cc-by-sa-4.0`。
+
+本目錄轉換自 BEIR 版本，但當時實際下載管道未留下紀錄，因此採用最嚴格的 CC BY-NC 2.0 作為保守標示。
+這不是法律意見，**也不代表已排除授權風險**。比較表見 [THIRD_PARTY_NOTICES](../../../THIRD_PARTY_NOTICES.md#scifact-授權標示差異)。
 
 - 授權條款：<https://creativecommons.org/licenses/by-nc/2.0/>
 - 本專案未來若對程式碼採用其他授權（例如 MIT），**不適用於本目錄**；本目錄內容仍受 CC BY-NC 2.0 約束。

@@ -1,5 +1,7 @@
 # Factory RAG Assistant v1.3.1 Release Notes
 
+發布日期：2026-12-08
+
 v1.3.1 是 v1.3.0 的修正版：修復部署與執行期缺陷、補上 CI，並整理文件結構。
 **沒有新增產品功能**，也沒有重新量測或重新校準任何模型。完整清單見 [CHANGELOG](../../../CHANGELOG.md)。
 
@@ -37,6 +39,8 @@ bash deploy.sh        # 或 docker compose up -d --build
 
 本專案尚未選定授權（repository 沒有 LICENSE）。PDF 解析使用 PyMuPDF（AGPL-3.0 / 商業雙授權），
 評估資料含第三方 SciFact 與法務部法規資料，各自適用其原始授權，見 [THIRD_PARTY_NOTICES](../../../THIRD_PARTY_NOTICES.md)。
+SciFact 在不同發布管道的授權標示不一致（CC BY-NC 2.0／CC BY 4.0 + ODC-By 1.0／CC BY-SA 4.0），
+本專案以最嚴格的 CC BY-NC 2.0 保守標示並記錄差異，**不代表已排除授權風險**。
 
 ## 已知限制
 

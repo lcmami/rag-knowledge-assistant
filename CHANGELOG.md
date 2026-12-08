@@ -3,7 +3,7 @@
 格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)。日期為 tag 建立日期。
 v1.3.0 以前的條目由 git 歷史與當時文件整理而成。
 
-## [1.3.1] — 未發布
+## [1.3.1] — 2026-12-08
 
 修正 v1.3.0 的部署與執行期缺陷，並整理文件結構。**沒有新增產品功能**，也沒有重新量測或重新校準任何模型。
 
@@ -62,7 +62,7 @@ v1.3.0 以前的條目由 git 歷史與當時文件整理而成。
 - README 改寫為新使用者導向（英文摘要、結果、截圖、Quick Start 前移）。
 - 新增 [docs/README.md](docs/README.md)（文件索引）、[docs/deployment.md](docs/deployment.md)、
   [docs/known-limitations.md](docs/known-limitations.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、
-  SciFact 與 MOJ 資料的授權說明。
+  SciFact 與 MOJ 資料的授權說明（SciFact 記錄實際來源、上游授權變更與各發布管道標示差異）。
 - `docs/` 分為 current / design / plans / history / reports；`PROJECT_SPEC.md` 移至
   `docs/history/v1.0/project-spec.md` 並移除與產品無關的個人內容。
 - 歷史文件加上狀態說明；歷史數字不變，無法確認的實驗條件標示為未知。
@@ -100,7 +100,7 @@ v1.3.0 以前的條目由 git 歷史與當時文件整理而成。
 
 - RAG MVP：文件管理（PDF / Markdown / TXT、SHA-256 去重）、Qdrant 向量檢索、LLM 問答、Citation 驗證與雙層拒答。
 
-[1.3.1]: https://github.com/lcmami/rag-knowledge-assistant/compare/v1.3.0...HEAD
+[1.3.1]: https://github.com/lcmami/rag-knowledge-assistant/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/lcmami/rag-knowledge-assistant/compare/v1.3-embedding-api...v1.3.0
 [1.3-embedding-api]: https://github.com/lcmami/rag-knowledge-assistant/compare/v1.2.1...v1.3-embedding-api
 [1.2.1]: https://github.com/lcmami/rag-knowledge-assistant/compare/v1.2-llm-agent-mvp...v1.2.1

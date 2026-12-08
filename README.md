@@ -225,6 +225,6 @@ npm ci && npx playwright install chromium && npx playwright test   # E2E（API �
 
 ## 授權
 
-本專案程式碼的授權條款**尚未指定**。Repository 內的第三方資料（SciFact：CC BY-NC 2.0；
+本專案程式碼的授權條款**尚未指定**。Repository 內的第三方資料（SciFact：以 CC BY-NC 2.0 保守標示，各發布管道標示不一致；
 MOJ 全國法規資料庫：政府資料開放授權條款第 1 版）與相依套件（含 AGPL-3.0 的 PyMuPDF）適用其各自授權，
 見 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
