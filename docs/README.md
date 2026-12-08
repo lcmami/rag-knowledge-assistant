@@ -59,5 +59,8 @@
 
 | 目錄 | 內容 |
 | --- | --- |
-| `screenshots/v1.0/` | v1.0 RAG 示範畫面（首頁、上傳、檢索、拒答、真實 RAG 回答） |
-| `screenshots/v1.1/` | v1.1 Retrieval Optimizer 管理介面；可由 `scripts/capture_optimizer_screenshots.mjs` 重新產生（v1.3.1 修正子分頁樣式後重新擷取） |
+| [`screenshots/v1.3.1/`](screenshots/README.md) | **目前 README 使用的截圖**（v1.3.1 介面）；`real-*` 為真實 Provider 執行、`demo-*` 為 demo fixture，擷取環境與重現方式見 [screenshots/README.md](screenshots/README.md) |
+| `history/v1.0/screenshots/` | 歷史：v1.0 RAG 示範畫面（首頁、上傳、檢索、拒答、真實 RAG 回答） |
+| `history/v1.1/screenshots/` | 歷史：Retrieval Optimizer 管理介面（v1.3.1 修正子分頁樣式後以 demo fixture 擷取；當時位於 `screenshots/v1.1/`） |
+
+歷史截圖不再作為首頁展示圖片；歷史驗收紀錄中提到的 `docs/screenshots/v1.0/`、`v1.1/` 已移至上表的 `history/` 路徑。

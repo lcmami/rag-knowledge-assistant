@@ -8,9 +8,12 @@
 //
 // 前置：先產生 fixture：
 //   .venv/Scripts/python -m scripts.seed_optimizer_ui_demo --output-dir evaluation/demo --overwrite
-// 執行（預設覆寫 docs/screenshots/v1.1/ 內受追蹤的截圖；可用 SCREENSHOT_OUT_DIR 改輸出位置）：
+// 執行（預設輸出到 gitignored 的 evaluation/runs/optimizer-screenshots/；可用 SCREENSHOT_OUT_DIR 改輸出位置）：
 //   node scripts/capture_optimizer_screenshots.mjs
 //   SCREENSHOT_OUT_DIR=/tmp/shots node scripts/capture_optimizer_screenshots.mjs
+//
+// README 使用的截圖改由 scripts/capture_readme_screenshots.mjs 產生（docs/screenshots/v1.3.1/）；
+// 先前此腳本輸出的 v1.1 截圖已移至 docs/history/v1.1/screenshots/ 作為歷史紀錄，不再覆寫。
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -18,7 +21,7 @@ import { chromium } from "@playwright/test";
 
 const PORT = 8097;
 const PY = process.platform === "win32" ? ".venv\\Scripts\\python.exe" : ".venv/bin/python";
-const OUT = process.env.SCREENSHOT_OUT_DIR || "docs/screenshots/v1.1";
+const OUT = process.env.SCREENSHOT_OUT_DIR || "evaluation/runs/optimizer-screenshots";
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const env = {

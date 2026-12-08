@@ -136,6 +136,31 @@ docker compose --profile cli run --rm optimizer-cli python -m scripts.seed_optim
 docker compose --profile cli run --rm optimizer-cli python -m evaluation.v11.search.cli --help
 ```
 
+### Optimizer Demo（體驗 Retrieval Optimizer 介面）
+
+Retrieval Optimizer 分頁只**唯讀**呈現離線 CLI 產生的結果；未設定資料來源時顯示「無資料」。
+不想先跑完整評估流程，可用 seeder 產生的 **demo fixture**（`demo_fixture=true`，畫面會標示「非真實 production run」；
+不建立 Qdrant collection、不呼叫 LLM、不會成為可 Apply 的結果）：
+
+```bash
+# 1. 在 app_storage volume 內產生三個 fixture DB
+docker compose --profile cli run --rm optimizer-cli python -m scripts.seed_optimizer_ui_demo --output-dir storage/optimizer-demo
+
+# 2. 在 .env 加入三個 read-only 路徑（容器內相對於 /app）
+#    OPTIMIZER_SEARCH_DB_PATH=storage/optimizer-demo/optimizer-demo.search.db
+#    OPTIMIZER_REVIEW_DB_PATH=storage/optimizer-demo/optimizer-demo.review.db
+#    OPTIMIZER_DEPLOYMENT_DB_PATH=storage/optimizer-demo/optimizer-demo.deployment.db
+
+# 3. 重新建立 api 容器以套用 .env
+docker compose up -d
+```
+
+開啟 <http://localhost:8000/> 的「Retrieval Optimizer」分頁，即可看到 Overview、Search Results、Human Review、Deployment
+四個子分頁（`GET /api/optimizer/overview` 回 `"is_demo_fixture": true`）。不再需要時，把三個路徑清空並再執行一次 `docker compose up -d`。
+本機 venv 的做法相同：`python -m scripts.seed_optimizer_ui_demo --output-dir evaluation/demo`，路徑改為 `evaluation/demo/...`。
+
+> 以上流程已於 2026-12-08 在獨立 Compose 專案（`-p`，獨立 volume）以 v1.3.1 程式實際驗證。
+
 ## 4. 本機 venv（開發）
 
 需要 Python 3.11 以上（CI 測試 3.11 / 3.12 / 3.13）。
@@ -166,7 +191,7 @@ Docker Compose 會以服務環境變數把 `QDRANT_URL` 覆寫成 `http://qdrant
 | Embedding API 執行期連不到 | 上傳、`/api/retrieve`、`/api/query` 回 `EMBEDDING_ERROR` |
 | 問題超過字元上限 | `422`。上限 = `EMBEDDING_MAX_TOKENS`（預設 480）− `EMBEDDING_QUERY_INSTRUCTION` 長度 |
 | 在 Embedding 未設定時上傳過文件 | 該文件狀態為 `failed`；補上設定後直接重新上傳同一檔案即可（v1.3.1 起沿用原 `document_id` 重試；v1.3.0 需先刪除再上傳） |
-| LLM 未設定 | `/api/query` 回 `503 LLM_NOT_CONFIGURED`，其他功能正常 |
+| LLM 未設定 | `/api/query` 回 `503 LLM_NOT_CONFIGURED`，其他功能正常；`/ready` 因 `llm_config: error` 回 `503` 屬預期 |
 
 `/ready` 的 `embedding` 只檢查設定是否完整，不會每次呼叫 Embedding API；`deploy.sh` 第 7 步負責實際驗證一次。
 
@@ -196,3 +221,6 @@ Docker Compose 會以服務環境變數把 `QDRANT_URL` 覆寫成 `http://qdrant
   若是 v1.3.1 之前 clone 且 `core.autocrlf=true`，`deploy.sh` 可能仍是 CRLF（bash 會報 `$'\r': command not found`）。
   可在 Git Bash 執行 `sed -i 's/\r$//' deploy.sh`，或重新 clone。
 - `.env` 用記事本存成 CRLF 不影響 `deploy.sh` 的檢查。
+- Windows 原生 `curl.exe` 會把命令列上的中文轉成系統碼頁（非 UTF-8），以 `-d '{"question":"中文"}'` 呼叫 API 會得到 `400`。
+  請改用前端、Swagger UI（<http://localhost:8000/docs>），或由 stdin 傳送 UTF-8 body：
+  `printf '%s' '{"question":"E102 警報代表什麼？"}' | curl -H "Content-Type: application/json" --data-binary @- http://localhost:8000/api/retrieve`
