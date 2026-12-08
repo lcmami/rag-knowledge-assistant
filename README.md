@@ -5,74 +5,34 @@
 ![Version](https://img.shields.io/badge/version-1.3.1-informational)
 ![Deploy](https://img.shields.io/badge/deploy-Docker%20Compose-2496ED)
 
-**可自架的智慧製造文件 RAG 知識助理，附有人工把關的檢索評估與最佳化工作流程。**
+**可自架的智慧製造文件 RAG 知識助理：回答附引用、找不到就拒答；檢索設定由人工審核的資料集評估，LLM Agent 只能提案，上線由人決定。**
 
-上傳設備手冊、SOP 與規格文件，即可得到**附引用來源、找不到就拒答**的回答；
-當檢索品質需要調整時，用**人工審核過的評估資料集**與**受約束的 LLM Agent** 找出更好的設定，
-並在人工確認後才切換上線。Embedding 與 LLM 皆使用 OpenAI-compatible 端點，不綁定特定供應商。
-
-> **English summary** — A self-hostable RAG assistant for manufacturing documents (FastAPI · Qdrant ·
-> any OpenAI-compatible embedding/LLM). Answers carry validated citations and refuse when evidence is
-> missing. A built-in Retrieval Optimizer evaluates chunking/retrieval settings against a human-reviewed
-> dataset; a bounded LLM agent may *propose* changes, but only a deterministic gate decides whether a
-> proposal wins, and only a human can deploy it. All sample data is fictional.
+*Self-hostable RAG assistant for manufacturing documents, with a human-in-the-loop retrieval optimizer and a propose-only LLM agent. Any OpenAI-compatible embedding / LLM endpoint. All sample data is fictional.*
 
 <p align="center">
-  <img src="docs/screenshots/v1.0/08-real-rag-e102.png" alt="RAG 問答：回答 E102 警報處理方式，並附 [S1] [S2] 引用來源與分數" width="760" />
+  <img src="docs/screenshots/v1.3.1/real-04-rag-e102.png" alt="RAG 問答：回答 E102 警報處理步驟，並附 [S1] [S2] [S5] 引用與原文段落" width="820" />
   <br />
-  <sub>RAG 問答：回答附引用編號，下方列出後端組裝的原文段落與檢索分數（v1.0 介面，真實 Provider 執行）</sub>
+  <sub>RAG 問答（v1.3.1，真實執行：Ollama <code>bge-m3</code> + Groq <code>openai/gpt-oss-20b</code>，<code>sample_docs/</code>）——回答附引用編號，來源由後端依檢索結果組裝</sub>
 </p>
 
 ---
 
-## 解決什麼問題
-
-讓 RAG「能動」不難；難的是讓它**可信**，並且知道**改了設定之後到底有沒有變好**。
+## 為什麼不只是另一個 RAG Demo
 
 | 常見做法的痛點 | 本專案的做法 |
 | --- | --- |
-| LLM 回答看似合理，但引用的段落不存在或對不上 | 來源由後端依檢索結果組裝，LLM 引用無效來源時 **fail-closed** |
-| 文件裡沒有的事，模型照樣編一個答案 | **雙層拒答**：分數未達門檻直接拒答、不呼叫 LLM；通過後再由 LLM 判斷證據是否足以回答 |
-| Chunking、Top-K、Threshold 靠感覺調整 | 以**版本化評估資料集**（tune／validation／test）在隔離環境比較候選設定 |
-| 評估題目由 LLM 大量生成，品質無人把關 | LLM 只產生**候選題目**，逐題經人工審核、綁定文件證據後才進入正式資料集 |
-| 讓 AI Agent 自己調參、自己宣布成功 | **LLM 只提案，不裁判**：提案先過嚴格驗證，勝負由 deterministic gate 判定；候選被拒絕是有效結果 |
-| 新設定直接覆蓋線上索引，出事難以回復 | 新設定建在獨立 collection，人工確認後以 **Qdrant alias 原子切換**，可 rollback |
+| 引用的段落不存在或對不上 | 來源由後端依檢索結果組裝；LLM 引用無效來源時 **fail-closed** |
+| 文件裡沒有的事，模型照樣編答案 | **雙層拒答**：分數未過門檻直接拒答、不呼叫 LLM；通過後再由 LLM 判斷證據是否足夠 |
+| Chunking、Top-K、Threshold 靠感覺調整 | 以**版本化評估資料集**（tune／validation／test）在隔離 collection 比較候選設定 |
+| LLM 大量生成評估題目，品質無人把關 | LLM 只產生**候選題目**，逐題經人工接受／修改／拒絕並綁定證據 |
+| 讓 AI Agent 自己調參、自己宣布成功 | **LLM 只提案，不裁判**：嚴格驗證後由 deterministic gate 判定勝負；被拒絕是有效結果 |
+| 新設定直接覆蓋線上索引 | 獨立 collection 建置，人工輸入確認字串後以 **Qdrant alias 原子切換**，可 rollback |
+
+其他：Markdown／TXT／PDF 上傳與 SHA-256 去重、`/health`／`/ready` 分項健康檢查、Optimizer 唯讀管理介面、Admin 寫入預設停用且全程 append-only audit。
 
 ---
 
-## 核心功能
-
-### 知識問答
-
-- **文件管理**：上傳 Markdown／TXT／PDF，SHA-256 去重，依標題結構切分並建立向量索引；索引失敗的文件可直接重新上傳重試。
-- **向量檢索**：Top-K + 分數門檻過濾；不需 LLM 即可使用，適合先確認「找不找得到」。
-- **RAG 問答**：回答附 `[S1]`、`[S2]` 引用與原文段落；引用驗證與雙層拒答如上表。
-- **健康檢查**：`/health`、`/ready` 分項回報 Qdrant、collection、Embedding 設定、metadata DB 與 LLM 設定狀態。
-
-### Retrieval Optimizer（檢索最佳化）
-
-- **人工審核的評估資料集**：LLM 協助出題 → 人工逐題接受／修改／拒絕並綁定證據 → 發布為版本化資料集；
-  涵蓋可回答、不可回答、易混淆等題型，並提示覆蓋缺口。
-- **隔離試驗與候選比較**：每組 chunking／retrieval 設定在獨立的 `optimizer_` collection 執行，
-  計算 Recall@K、MRR、nDCG、不可回答誤答率、延遲等指標，以 Hard Constraints 與 Pareto 篩選。
-- **受控部署**：Apply 需同時符合資格條件，並輸入完整確認字串（typed confirmation）；
-  Admin 寫入預設停用，所有操作寫入 append-only audit，支援 rollback。
-- **唯讀管理介面**：前端第四個分頁呈現 Overview、Search Results、Human Review、Deployment；
-  長時間搜尋只在 CLI 執行，不影響線上問答。
-
-### Retrieval Optimization Agent（LLM 輔助最佳化）
-
-- **有界迴圈**：回合數、LLM 呼叫次數、連續被拒次數皆有硬性上限。
-- **受控 Context**：LLM 只看得到 tune 的逐題失敗與指定文件片段；validation 只給 `pass／fail`，test 完全隱藏。
-- **嚴格驗證**：提案必須是合法 JSON、只能改白名單參數、數值在界限內、變更數有上限、不得重複，
-  探針問題的錨點文字必須真的出現在所引用的段落中。
-- **不自動上線**：Agent 不 Apply、不發布資料集、不碰正式 collection。
-
----
-
-## Retrieval Optimizer 與 Agent 工作流程
-
-### 從文件到上線：人工把關的最佳化閉環
+## Retrieval Optimizer：人工把關的最佳化閉環
 
 ```mermaid
 flowchart TB
@@ -93,9 +53,9 @@ flowchart TB
     class BLOCK stop
 ```
 
-> 綠色為人工決策點、黃色為 LLM 參與的步驟。
+> 綠色為人工決策點、黃色為 LLM 參與的步驟。試驗指標含 Recall@K、MRR、nDCG、不可回答誤答率與延遲；長時間搜尋只在 CLI 執行，不影響線上問答。
 
-### Agent：LLM 只提案，不裁判
+## Optimization Agent：LLM 只提案，不裁判
 
 ```mermaid
 flowchart TB
@@ -116,8 +76,10 @@ flowchart TB
 
 > 黃色為 LLM 能看到與產出的部分；藍色為不經 LLM 的程式判定。
 
-- 若品質指標完全打平、只能靠 config hash 排序，判定為**未勝出**——hash 只用來讓排序可重現，不是品質指標。
-- 迴圈結束後 Recommendation 維持 `not_evaluated`，不會觸發任何 Apply；是否上線仍走上一張圖的人工流程。
+- **有界**：回合數、LLM 呼叫次數、連續被拒次數皆有硬性上限。
+- **資訊隔離**：LLM 只看得到 tune 的逐題失敗；validation 只給 `pass／fail`，test 完全隱藏。
+- **打平不算贏**：品質指標完全相同、只能靠 config hash 排序時判定為未勝出。
+- **不自動上線**：Agent 不 Apply、不發布資料集、不碰正式 collection；是否上線仍走上一張圖的人工流程。
 
 設計細節：[Optimizer 需求](docs/design/v1.1-retrieval-optimizer-requirements.md) ·
 [Optimizer 架構](docs/design/v1.1-retrieval-optimizer-architecture.md) ·
@@ -129,60 +91,97 @@ flowchart TB
 
 | | |
 | :---: | :---: |
-| <img src="docs/screenshots/v1.0/05-retrieval-no-result.png" alt="向量檢索：無關問題未通過門檻" width="100%" /> | <img src="docs/screenshots/v1.1/optimizer-overview.png" alt="Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格" width="100%" /> |
-| **第一層拒答**：無關問題沒有結果通過門檻，不呼叫 LLM | **Optimizer Overview**：資料集覆蓋、搜尋結果與 Apply 資格一覽 |
-| <img src="docs/screenshots/v1.1/human-review.png" alt="Human Review：審核工作階段與題目狀態" width="100%" /> | <img src="docs/screenshots/v1.1/deployment-blocked.png" alt="Deployment：Apply blocked 與資格原因" width="100%" /> |
-| **Human Review**：題目逐筆接受／拒絕，標示題型與證據數 | **Deployment**：資格不符時 Apply blocked，並列出原因 |
+| <img src="docs/screenshots/v1.3.1/real-02-retrieval-e102.png" alt="向量檢索：E102 問題命中 5 筆，顯示分數與原文段落" width="100%" /> | <img src="docs/screenshots/v1.3.1/real-05-rag-not-in-docs.png" alt="RAG 問答：文件中不存在的保固期問題被系統拒答" width="100%" /> |
+| **向量檢索**（真實執行，未設定 LLM）：分數與原文段落 | **拒答**（真實執行）：文件沒有的事實不猜測，來源為空 |
+| <img src="docs/screenshots/v1.3.1/demo-01-optimizer-overview.png" alt="Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格（demo fixture）" width="100%" /> | <img src="docs/screenshots/v1.3.1/demo-04-deployment-blocked.png" alt="Deployment：Admin write 停用、Apply blocked 與原因（demo fixture）" width="100%" /> |
+| **Optimizer Overview**（demo fixture）：覆蓋缺口、Apply 資格 | **Deployment**（demo fixture）：Apply blocked 並列出原因 |
 
 <details>
-<summary>展開：Search Results 完整畫面（候選設定表、指標比較、逐題 Top-5 差異）</summary>
+<summary>更多畫面：文件管理、無關問題、Search Results、Human Review</summary>
 
-<img src="docs/screenshots/v1.1/search-comparison.png" alt="Search Results：候選表、指標比較與逐題 Top-5 差異" width="80%" />
+| | |
+| :---: | :---: |
+| <img src="docs/screenshots/v1.3.1/real-01-documents.png" alt="文件管理：sample_docs 5 份文件皆 indexed" width="100%" /> | <img src="docs/screenshots/v1.3.1/real-03-retrieval-unrelated.png" alt="向量檢索：無關問題沒有結果通過 threshold" width="100%" /> |
+| 文件管理（真實執行） | 無關問題 0 筆通過門檻（真實執行） |
+| <img src="docs/screenshots/v1.3.1/demo-02-search-results.png" alt="Search Results：候選設定表（demo fixture）" width="100%" /> | <img src="docs/screenshots/v1.3.1/demo-03-human-review.png" alt="Human Review：審核工作階段（demo fixture）" width="100%" /> |
+| Search Results（demo fixture） | Human Review（demo fixture） |
 
 </details>
 
-> 截圖說明：RAG 問答（頁首）與向量檢索為 v1.0 介面以真實 Embedding 與 LLM Provider 執行的畫面（當時尚無第四個分頁）；
-> Retrieval Optimizer 各畫面為 v1.3.1 重新擷取，資料為 **demo fixture**（畫面上已標示），非真實 production run。
+> **真實執行**：2026-12-08 於獨立環境以 v1.3.1 程式、`sample_docs/`、Ollama `bge-m3` 與 Groq `openai/gpt-oss-20b` 實際執行；分數與延遲僅為畫面示範，非效能評估。
+> **Demo fixture**：Optimizer 畫面資料由 seeder 產生（畫面上方已標示），不是真實的搜尋或部署結果。
+> 擷取環境與重現方式見 [docs/screenshots/](docs/screenshots/README.md)；v1.0／v1.1 歷史截圖保留於 `docs/history/`。
 
 ---
 
 ## Quick Start
 
-**需求**：Docker（含 Compose v2）與一個 OpenAI-compatible **Embedding API**。最簡單的本機選擇是
-[Ollama](https://ollama.com/)：`ollama pull bge-m3`。LLM 為選填，未設定時文件管理與檢索仍可使用。
+**需求**：Docker（含 Compose v2）、Git，以及一個 OpenAI-compatible **Embedding API**。以下以本機 [Ollama](https://ollama.com/) 為例。
 
-**1. 設定 `.env`**
+**1. 取得程式並準備 Embedding**
 
 ```bash
+git clone https://github.com/lcmami/rag-knowledge-assistant.git
+cd rag-knowledge-assistant
+ollama pull bge-m3
 cp .env.example .env
 ```
 
-至少填入 Embedding 設定（以本機 Ollama 為例）：
+**2. 在 `.env` 填入 Embedding 設定**（必填）
 
 ```dotenv
+# Docker Compose 內連到主機上的 Ollama；本機 venv 開發改用 http://localhost:11434/v1
 EMBEDDING_BASE_URL=http://host.docker.internal:11434/v1
-EMBEDDING_API_KEY=ollama
-EMBEDDING_DIMENSION=1024
-# 選填：啟用 RAG 問答
-# LLM_BASE_URL=...  LLM_API_KEY=...  LLM_MODEL=...
+EMBEDDING_API_KEY=ollama            # Ollama 不驗證 key，但不可留空
+EMBEDDING_DIMENSION=1024            # 必須與模型輸出維度一致
+EMBEDDING_MODEL=bge-m3
+EMBEDDING_QUERY_INSTRUCTION=        # bge-m3 不需要 query 前綴
 ```
 
-**2. 啟動**
+更換模型或維度後須重新 indexing；預設門檻 `RETRIEVAL_SCORE_THRESHOLD=0.55` 未針對 `bge-m3` 重新校準。
+
+**3. 啟動**
 
 ```bash
-bash deploy.sh
+bash deploy.sh        # Windows 請在 Git Bash 執行
 ```
 
 腳本會檢查設定、建置並啟動服務，確認 `/ready` 與 Embedding 端點皆可用後才顯示「部署完成」。
-（Windows 請在 Git Bash 執行。）
 
-**3. 開始使用**
+**4. 未設定 LLM：文件管理與向量檢索**
 
-開啟 <http://localhost:8000/>，在「文件管理」上傳 [`sample_docs/`](sample_docs/) 中的範例文件，
-再到「RAG 問答」輸入：`設備出現 E102 警報代表什麼？`
+開啟 <http://localhost:8000/>：
 
-API 文件位於 <http://localhost:8000/docs>。不使用 `deploy.sh` 的方式、本機開發環境、啟動錯誤排除、
-Windows 注意事項與版本升級，請見 **[部署指南](docs/deployment.md)**。
+1. 「文件管理」上傳 [`sample_docs/`](sample_docs/) 中的文件。
+2. 「向量檢索」輸入 `設備出現 E102 警報時，應該如何處理？`，查看命中段落與分數；輸入無關問題則不會有結果通過門檻。
+
+此時頁首顯示「LLM 未設定」，`/api/query` 回 `503 LLM_NOT_CONFIGURED`，其他功能正常。
+
+**5. 設定 LLM 後：RAG 問答**
+
+在 `.env` 加入任一 OpenAI-compatible Chat Completions 端點（以下為 v1.3.1 驗收使用的 Groq 設定），再執行一次 `bash deploy.sh`：
+
+```dotenv
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=<your-key>
+LLM_MODEL=openai/gpt-oss-20b
+LLM_MAX_TOKENS=4000                 # reasoning model 在預設 1000 時可能於思考階段用完 token
+```
+
+「RAG 問答」輸入同一問題，回答會附 `[S1]` 等引用；問文件中沒有的事實（例如保固期）會拒答。
+
+**6. 體驗 Retrieval Optimizer（選用）**
+
+Optimizer 分頁只唯讀呈現離線 CLI 的結果。可先用內建 demo fixture 體驗介面（不建立 collection、不呼叫 LLM）：
+步驟見 [部署指南：Optimizer Demo](docs/deployment.md#optimizer-demo體驗-retrieval-optimizer-介面)；
+以真實資料執行評估與 Agent 見 [Developer Guide](docs/developer-guide.md)。
+
+> [!WARNING]
+> API 與管理介面**沒有身分驗證**，定位為單機本地使用，**請勿直接暴露於公開網路**。
+> 需要遠端存取時，請自行加上反向代理與驗證，或只透過 VPN／SSH tunnel 使用。
+
+API 文件位於 <http://localhost:8000/docs>。不使用 `deploy.sh` 的方式、本機 venv、啟動錯誤排除、Windows 注意事項與版本升級見
+**[部署指南](docs/deployment.md)**。
 
 ---
 
@@ -217,23 +216,44 @@ flowchart TB
 | 向量資料庫 | Qdrant `v1.20.3`（Cosine、collection alias） |
 | Metadata | SQLite |
 | 文件解析 | PyMuPDF（PDF）、Markdown／純文字 |
-| 測試與 CI | pytest · Playwright · GitHub Actions（Python 3.11／3.12／3.13 · E2E · Docker build） |
+| 測試與 CI | pytest · Playwright · GitHub Actions |
 | 部署 | Docker Compose（API + Qdrant + 持久化 volume）· `deploy.sh` |
 
-API 端點與錯誤碼見 [API Reference](docs/api-reference.md)；專案結構、環境變數與評估 CLI 見
-[Developer Guide](docs/developer-guide.md)。
+API 端點與錯誤碼見 [API Reference](docs/api-reference.md)；專案結構、環境變數與評估 CLI 見 [Developer Guide](docs/developer-guide.md)。
 
 ---
 
-## 實驗成果與工程驗收
+## 工程成果
+
+### 工程驗收（v1.3.1）
+
+| 項目 | 結果 | 出處 |
+| --- | --- | --- |
+| Docker image 體積 | **1.3 GB → 774 MB**：移除建置用的 `build-essential`、`.dockerignore` 排除文件／測試產物／本機資料；Qdrant 固定 `v1.20.3` | [CHANGELOG](CHANGELOG.md) · [v1.3.1 驗收 §1](docs/history/v1.3/acceptance-v1.3.1.md#1-環境) |
+| 跨平台測試 | GitHub Actions（Ubuntu）× Python 3.11／3.12／3.13 + Windows 開發機；CI 抓到一項只在 Linux 出現的模型路徑判斷缺陷，修正後於 Windows venv 與 Linux 容器皆通過 | [v1.3.1 驗收 §6.5](docs/history/v1.3/acceptance-v1.3.1.md#65-github-actions-首次執行發現的平台相依錯誤已修正) |
+| 乾淨部署 | 以 `git archive` 匯出的乾淨副本、獨立 Compose 專案，依 README 從零部署；含 `.env` 缺漏時的失敗路徑與真實 Provider 的 RAG／拒答 | [v1.3.1 驗收 §2–3](docs/history/v1.3/acceptance-v1.3.1.md#2-部署流程readme-quick-start) |
+| 升級驗收 | 沿用 v1.3.0 建立的 volume 升級至 v1.3.1：文件、Qdrant points、檢索結果與 score、RAG 回答皆與升級前一致；新上傳正常（Windows Docker Desktop、`sample_docs`） | [v1.3.1 驗收 §8](docs/history/v1.3/acceptance-v1.3.1.md#8-自-v130-升級驗證) |
+
+### 測試（v1.3.1 實際執行結果）
+
+| 層級 | 完整環境（Windows 開發機，本機服務） | GitHub Actions CI（Ubuntu） |
+| --- | --- | --- |
+| Unit | **1307 passed**（Python 3.14，含 `[rerank]`／torch） | 3.11／3.12／3.13 各 **1301 passed, 6 skipped**（6 項需 torch，CI 不安裝） |
+| Integration | **59 passed**（Docker Qdrant v1.20.3 + Ollama `bge-m3`） | 不執行（需外部服務） |
+| LLM smoke | **5 passed**（Groq `openai/gpt-oss-20b`） | 不執行（需 API key） |
+| E2E（Playwright，API mock） | **8 passed** | **8 passed** |
+| Docker build + 啟動 smoke | 通過 | **pass** |
+
+External API 測試（6 項，法規資料庫）本版未執行。完整環境數字見 [testing](docs/testing.md)，CI 為 PR #11 run `47849739578`。
+
+### 實驗紀錄（歷史）
 
 | 項目 | 結果 | 條件與出處 |
 | --- | --- | --- |
 | RAG 端到端（真實 Provider） | 回答附有效 Citation；無關問題由第一層 Threshold 拒答、不呼叫 LLM；文件不存在的事實拒答不猜測 | v1.0 與 v1.3.0 各以外部 Provider 驗收 —— [v1.0](docs/history/v1.0/runtime-verification.md)、[v1.3.0](docs/history/v1.3/runtime-verification-v1.3.0.md) |
-| 檢索評估（歷史） | v1.0 20 題：Hit@1 = 1.0；v1.1 15 案例（含易混淆與不可回答）：Hit@1 = 0.7273 | **v1.0–v1.1 以本機 `bge-small-zh-v1.5` 量測**，兩組題庫不同、不可直接比較 —— [reports](docs/reports/README.md) |
+| 檢索評估 | v1.0 20 題：Hit@1 = 1.0；v1.1 15 案例（含易混淆與不可回答）：Hit@1 = 0.7273 | **v1.0–v1.1 以本機 `bge-small-zh-v1.5` 量測**，兩組題庫不同、不可直接比較 —— [reports](docs/reports/README.md) |
 | LLM Agent 安全性 | 真實 LLM 提案 → 隔離試驗 → 被 deterministic gate 拒絕；不 Apply、不切 alias、無殘留 collection | v1.2 驗收 —— [runtime acceptance](docs/history/v1.2/runtime-acceptance.md) |
 | 離線 Rerank 評估 | 品質訊號有前景但未證實；p95 866 ms，約為既有 86 ms SLO 的 10 倍 → **不進 production** | v1.2.1（本機 Embedding、loopback Qdrant）—— [rerank design](docs/design/v1.2.1-rerank-design.md) |
-| 測試 | 1307 unit · 59 integration · 5 LLM smoke · 8 Playwright E2E | v1.3.1 實際執行結果見 [testing](docs/testing.md) 與 [v1.3.1 驗收](docs/history/v1.3/acceptance-v1.3.1.md) |
 
 > 歷史數值皆標明其版本與 Embedding 模型；v1.3 起 Embedding 改為外部 API，這些數值無法在目前 `main` 重現，
 > 也不代表目前設定的效能（見 [docs/reports/](docs/reports/README.md)）。
@@ -255,10 +275,9 @@ API 端點與錯誤碼見 [API Reference](docs/api-reference.md)；專案結構�
 - Production 檢索為純向量（dense-only）；Cross-Encoder rerank 只存在於離線評估層，且延遲不符既有 SLO。
 - 預設分數門檻 `0.55` 以 `bge-small-zh-v1.5` 校準，**未對 `bge-m3` 或其他模型重新校準**。
 - 評估資料集規模小，示範推薦設定仍為 `Apply blocked`；Agent 證明的是迴圈與拒絕行為正確，而非品質改善。
-- 管理介面定位為單機本地使用，**沒有身分驗證**，不應直接暴露於公開網路。
+- **沒有身分驗證**，不應直接暴露於公開網路。
 
-完整清單見 [known-limitations.md](docs/known-limitations.md)。範例文件皆為作品集示範建立的**虛構資料**，
-不代表任何真實公司或設備。
+完整清單見 [known-limitations.md](docs/known-limitations.md)。範例文件皆為作品集示範建立的**虛構資料**，不代表任何真實公司或設備。
 
 ## 授權
 

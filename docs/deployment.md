@@ -136,6 +136,31 @@ docker compose --profile cli run --rm optimizer-cli python -m scripts.seed_optim
 docker compose --profile cli run --rm optimizer-cli python -m evaluation.v11.search.cli --help
 ```
 
+### Optimizer Demo（體驗 Retrieval Optimizer 介面）
+
+Retrieval Optimizer 分頁只**唯讀**呈現離線 CLI 產生的結果；未設定資料來源時顯示「無資料」。
+不想先跑完整評估流程，可用 seeder 產生的 **demo fixture**（`demo_fixture=true`，畫面會標示「非真實 production run」；
+不建立 Qdrant collection、不呼叫 LLM、不會成為可 Apply 的結果）：
+
+```bash
+# 1. 在 app_storage volume 內產生三個 fixture DB
+docker compose --profile cli run --rm optimizer-cli python -m scripts.seed_optimizer_ui_demo --output-dir storage/optimizer-demo
+
+# 2. 在 .env 加入三個 read-only 路徑（容器內相對於 /app）
+#    OPTIMIZER_SEARCH_DB_PATH=storage/optimizer-demo/optimizer-demo.search.db
+#    OPTIMIZER_REVIEW_DB_PATH=storage/optimizer-demo/optimizer-demo.review.db
+#    OPTIMIZER_DEPLOYMENT_DB_PATH=storage/optimizer-demo/optimizer-demo.deployment.db
+
+# 3. 重新建立 api 容器以套用 .env
+docker compose up -d
+```
+
+開啟 <http://localhost:8000/> 的「Retrieval Optimizer」分頁，即可看到 Overview、Search Results、Human Review、Deployment
+四個子分頁（`GET /api/optimizer/overview` 回 `"is_demo_fixture": true`）。不再需要時，把三個路徑清空並再執行一次 `docker compose up -d`。
+本機 venv 的做法相同：`python -m scripts.seed_optimizer_ui_demo --output-dir evaluation/demo`，路徑改為 `evaluation/demo/...`。
+
+> 以上流程已於 2026-12-08 在獨立 Compose 專案（`-p`，獨立 volume）以 v1.3.1 程式實際驗證。
+
 ## 4. 本機 venv（開發）
 
 需要 Python 3.11 以上（CI 測試 3.11 / 3.12 / 3.13）。
