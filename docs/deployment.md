@@ -166,7 +166,7 @@ Docker Compose 會以服務環境變數把 `QDRANT_URL` 覆寫成 `http://qdrant
 | Embedding API 執行期連不到 | 上傳、`/api/retrieve`、`/api/query` 回 `EMBEDDING_ERROR` |
 | 問題超過字元上限 | `422`。上限 = `EMBEDDING_MAX_TOKENS`（預設 480）− `EMBEDDING_QUERY_INSTRUCTION` 長度 |
 | 在 Embedding 未設定時上傳過文件 | 該文件狀態為 `failed`；補上設定後直接重新上傳同一檔案即可（v1.3.1 起沿用原 `document_id` 重試；v1.3.0 需先刪除再上傳） |
-| LLM 未設定 | `/api/query` 回 `503 LLM_NOT_CONFIGURED`，其他功能正常 |
+| LLM 未設定 | `/api/query` 回 `503 LLM_NOT_CONFIGURED`，其他功能正常；`/ready` 因 `llm_config: error` 回 `503` 屬預期 |
 
 `/ready` 的 `embedding` 只檢查設定是否完整，不會每次呼叫 Embedding API；`deploy.sh` 第 7 步負責實際驗證一次。
 
@@ -196,3 +196,6 @@ Docker Compose 會以服務環境變數把 `QDRANT_URL` 覆寫成 `http://qdrant
   若是 v1.3.1 之前 clone 且 `core.autocrlf=true`，`deploy.sh` 可能仍是 CRLF（bash 會報 `$'\r': command not found`）。
   可在 Git Bash 執行 `sed -i 's/\r$//' deploy.sh`，或重新 clone。
 - `.env` 用記事本存成 CRLF 不影響 `deploy.sh` 的檢查。
+- Windows 原生 `curl.exe` 會把命令列上的中文轉成系統碼頁（非 UTF-8），以 `-d '{"question":"中文"}'` 呼叫 API 會得到 `400`。
+  請改用前端、Swagger UI（<http://localhost:8000/docs>），或由 stdin 傳送 UTF-8 body：
+  `printf '%s' '{"question":"E102 警報代表什麼？"}' | curl -H "Content-Type: application/json" --data-binary @- http://localhost:8000/api/retrieve`

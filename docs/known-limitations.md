@@ -64,7 +64,7 @@
 27. ~~索引失敗的 `failed` 文件仍參與 SHA-256 重複檢查，重新上傳同一檔案會回 `409`。~~
     **v1.3.1 已修正**：`failed` 文件可直接重新上傳，沿用原 `document_id` 安全重試（見 [API Reference](api-reference.md)）。
 28. Windows 原生 `curl.exe` 會把命令列參數中的中文轉為系統碼頁（非 UTF-8），以 `-d '{"question":"中文"}'` 呼叫 API
-    會得到 `400`。請改用前端、Swagger UI（`/docs`）或由 stdin / 檔案傳送 UTF-8 body（見 README）。
+    會得到 `400`。請改用前端、Swagger UI（`/docs`）或由 stdin / 檔案傳送 UTF-8 body（見 [deployment.md §7](deployment.md#7-windows-注意事項)）。
 29. ~~Optimizer 作用中的子分頁在滑鼠停留時顯示為空白藍色方塊。~~
     **v1.3.1 已修正**：全域 `button:hover` 的藍底不再套用到分頁按鈕；截圖已重新產生。
 
