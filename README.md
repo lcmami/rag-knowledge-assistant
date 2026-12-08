@@ -19,7 +19,7 @@
 
 <p align="center">
   <img src="docs/screenshots/v1.0/08-real-rag-e102.png" alt="RAG 問答：回答 E102 警報處理方式，並附 [S1] [S2] 引用來源與分數" width="49%" />
-  <img src="docs/screenshots/v1.1/search-comparison.png" alt="Retrieval Optimizer：候選設定、指標比較與逐題 Top-5 差異" width="49%" />
+  <img src="docs/screenshots/v1.1/optimizer-overview.png" alt="Retrieval Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格（demo fixture）" width="49%" />
 </p>
 
 ---
@@ -74,44 +74,48 @@
 ### 從文件到上線：人工把關的最佳化閉環
 
 ```mermaid
-flowchart LR
-    DOC[文件語料] --> GEN[LLM 產生<br/>候選題目]
-    GEN --> REVIEW{人工審核<br/>接受 · 修改 · 拒絕<br/>綁定文件證據}
-    REVIEW -->|發布| DS[(版本化資料集<br/>tune · validation · test)]
-    DS --> TRIAL[隔離試驗<br/>候選 chunking / retrieval 設定]
-    TRIAL --> SELECT[Hard Constraints<br/>+ Pareto 篩選]
-    SELECT --> ELIG{Apply 資格檢查}
-    ELIG -->|不符合| BLOCK[Apply blocked<br/>列出原因]
-    ELIG -->|符合| HUMAN{人工確認<br/>typed confirmation}
-    HUMAN --> ALIAS[Qdrant alias<br/>原子切換]
-    ALIAS -. 可 rollback .-> ALIAS
+flowchart TB
+    GEN["① LLM 協助產生候選題目"] --> REVIEW["② 人工審核<br/>接受 · 修改 · 拒絕 · 綁定文件證據"]
+    REVIEW --> DS[("③ 版本化資料集<br/>tune · validation · test")]
+    DS --> TRIAL["④ 隔離試驗<br/>每組候選設定使用獨立 collection"]
+    TRIAL --> SELECT["⑤ Hard Constraints + Pareto 篩選"]
+    SELECT --> ELIG{"⑥ Apply 資格檢查"}
+    ELIG -->|不符合| BLOCK["Apply blocked<br/>列出原因"]
+    ELIG -->|符合| HUMAN["⑦ 人工確認<br/>輸入完整確認字串"]
+    HUMAN --> ALIAS["⑧ Qdrant alias 原子切換<br/>可 rollback"]
+
+    classDef human fill:#DCFCE7,stroke:#16A34A,color:#111
+    classDef llm fill:#FEF3C7,stroke:#D97706,color:#111
+    classDef stop fill:#FEE2E2,stroke:#DC2626,color:#111
+    class REVIEW,HUMAN human
+    class GEN llm
+    class BLOCK stop
 ```
+
+> 綠色為人工決策點、黃色為 LLM 參與的步驟。
 
 ### Agent：LLM 只提案，不裁判
 
 ```mermaid
 flowchart TB
-    subgraph LLM["LLM：提出假設"]
-        CTX[受控 Context<br/>tune 失敗案例 · 文件片段 · 上一輪探針比較] --> PROP[診斷 + 設定提案<br/>+ 探針問題]
-    end
+    CTX["受控 Context<br/>tune 失敗案例 · 指定文件片段 · 上一輪探針比較"] --> PROP["LLM 提出診斷、設定提案與探針問題"]
+    PROP --> VAL{"嚴格 JSON 解析 + Validator<br/>白名單 · 界限 · 變更數 · 去重 · 錨點驗證"}
+    VAL -->|不合法| REJ["記錄拒絕<br/>不執行試驗"]
+    VAL -->|合法| TRIAL["隔離 Candidate Trial<br/>Parent / Candidate 探針比較"]
+    DS[("人工審核資料集")] --> TRIAL
+    TRIAL --> GATE{"Deterministic Gate<br/>Validation Hard Constraints<br/>+ Comparator"}
+    GATE -->|勝出| PROMO["成為下一輪 Parent"]
+    GATE -->|未勝出| KEEP["保留原 Parent<br/>清理 Candidate collection"]
+    REJ & PROMO & KEEP --> NEXT["下一輪，或依預算停止"]
+    NEXT -.-> CTX
 
-    subgraph GATE["程式判定：決定是否勝出"]
-        PARSE[嚴格 JSON 解析<br/>fail-closed] --> VAL[Validator<br/>白名單 · 界限 · 變更數 · 去重 · 錨點驗證]
-        VAL -->|不合法| REJ1[記錄拒絕<br/>不執行試驗]
-        VAL -->|合法| TRIAL[隔離 Candidate Trial]
-        TRIAL --> PROBE[Parent / Candidate<br/>探針比較]
-        PROBE --> HC[Validation<br/>Hard Constraints]
-        HC --> CMP[Deterministic Comparator]
-        CMP -->|勝出| PROMO[成為下一輪 Parent]
-        CMP -->|未勝出| KEEP[保留原 Parent<br/>清理 Candidate]
-    end
-
-    DS[(人工審核資料集)] --> TRIAL
-    DS --> HC
-    PROP --> PARSE
-    PROMO -. 下一輪 .-> CTX
-    KEEP -. 下一輪或停止 .-> CTX
+    classDef llm fill:#FEF3C7,stroke:#D97706,color:#111
+    classDef gate fill:#DBEAFE,stroke:#2563EB,color:#111
+    class CTX,PROP llm
+    class VAL,GATE gate
 ```
+
+> 黃色為 LLM 能看到與產出的部分；藍色為不經 LLM 的程式判定。
 
 - 若品質指標完全打平、只能靠 config hash 排序，判定為**未勝出**——hash 只用來讓排序可重現，不是品質指標。
 - 迴圈結束後 Recommendation 維持 `not_evaluated`，不會觸發任何 Apply；是否上線仍走上一張圖的人工流程。
@@ -132,16 +136,14 @@ flowchart TB
 | **Human Review**：題目逐筆接受／拒絕，標示題型與證據數 | **Deployment**：資格不符時 Apply blocked，並列出原因 |
 
 <details>
-<summary>Optimizer Overview 與 Search Results 完整畫面</summary>
-
-<img src="docs/screenshots/v1.1/optimizer-overview.png" alt="Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格" width="80%" />
+<summary>展開：Search Results 完整畫面（候選設定表、指標比較、逐題 Top-5 差異）</summary>
 
 <img src="docs/screenshots/v1.1/search-comparison.png" alt="Search Results：候選表、指標比較與逐題 Top-5 差異" width="80%" />
 
 </details>
 
-> 截圖說明：上排為 v1.0 介面以真實 Embedding 與 LLM Provider 執行的畫面（當時尚無第四個分頁）；
-> 下排與摺疊區為 v1.3.1 重新擷取的 Optimizer 管理介面，資料為 **demo fixture**（畫面上已標示），非真實 production run。
+> 截圖說明：RAG 問答與向量檢索為 v1.0 介面以真實 Embedding 與 LLM Provider 執行的畫面（當時尚無第四個分頁）；
+> Retrieval Optimizer 各畫面（含頁首 Overview）為 v1.3.1 重新擷取，資料為 **demo fixture**（畫面上已標示），非真實 production run。
 
 ---
 
@@ -188,58 +190,24 @@ Windows 注意事項與版本升級，請見 **[部署指南](docs/deployment.md
 ## 系統架構
 
 ```mermaid
-flowchart LR
-    subgraph UI["前端（Vanilla JS）"]
-        T1[文件管理]
-        T2[向量檢索]
-        T3[RAG 問答]
-        T4[Retrieval Optimizer<br/>唯讀報表 · 受控部署]
-    end
+flowchart TB
+    UI["瀏覽器前端<br/>文件管理 · 向量檢索 · RAG 問答 · Retrieval Optimizer"]
+    CLI["離線評估 CLI<br/>人工審核出題 · Optimizer Search · Optimization Agent"]
+    API["FastAPI<br/>/api/documents · /api/retrieve · /api/query · /api/optimizer"]
+    CORE["核心服務<br/>解析 · 切分 · 索引 · 門檻檢索 · 雙層拒答 · Citation 驗證"]
+    EXT["OpenAI-compatible 端點<br/>Embedding API · LLM API"]
+    QD[("Qdrant<br/>正式 collection + alias<br/>optimizer_ 隔離 collection")]
+    SQL[("SQLite + 檔案儲存<br/>文件 · 審核 · 搜尋 · 部署紀錄")]
 
-    subgraph API["FastAPI"]
-        DOCS["/api/documents"]
-        RET["/api/retrieve"]
-        QRY["/api/query"]
-        OPT["/api/optimizer/*"]
-    end
-
-    subgraph SVC["核心服務"]
-        ING[解析 · 切分 · 索引]
-        SEARCH[檢索 + 門檻過濾]
-        RAG[雙層拒答<br/>Citation 驗證]
-    end
-
-    subgraph OFF["離線評估（CLI）"]
-        REV[Review CLI<br/>人工審核出題]
-        SRCH[Optimizer Search]
-        AGT[Optimization Agent]
-    end
-
-    subgraph EXT["外部端點（OpenAI-compatible）"]
-        EMB[Embedding API]
-        LLM[LLM API]
-    end
-
-    subgraph DATA["儲存"]
-        QD[(Qdrant<br/>collection + alias)]
-        SQL[(SQLite<br/>文件 · 審核 · 搜尋 · 部署紀錄)]
-        FS[(上傳檔案)]
-    end
-
-    T1 --> DOCS --> ING
-    T2 --> RET --> SEARCH
-    T3 --> QRY --> RAG --> SEARCH
-    T4 --> OPT
-    ING --> EMB
-    SEARCH --> EMB
-    RAG --> LLM
-    ING --> QD & SQL & FS
-    SEARCH --> QD
-    OPT --> SQL
-    OPT -. 人工確認後切換 .-> QD
-    REV & SRCH & AGT --> SQL
-    SRCH & AGT -. 隔離 optimizer_ collection .-> QD
-    REV & AGT --> LLM
+    UI --> API
+    API --> CORE
+    CORE --> EXT
+    CORE --> QD
+    API --> SQL
+    CLI --> EXT
+    CLI -->|隔離試驗| QD
+    CLI --> SQL
+    API -.->|人工確認後切換 alias| QD
 ```
 
 | 層面 | 技術 |
