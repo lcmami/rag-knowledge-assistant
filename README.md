@@ -18,8 +18,9 @@
 > proposal wins, and only a human can deploy it. All sample data is fictional.
 
 <p align="center">
-  <img src="docs/screenshots/v1.0/08-real-rag-e102.png" alt="RAG 問答：回答 E102 警報處理方式，並附 [S1] [S2] 引用來源與分數" width="49%" />
-  <img src="docs/screenshots/v1.1/optimizer-overview.png" alt="Retrieval Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格（demo fixture）" width="49%" />
+  <img src="docs/screenshots/v1.0/08-real-rag-e102.png" alt="RAG 問答：回答 E102 警報處理方式，並附 [S1] [S2] 引用來源與分數" width="760" />
+  <br />
+  <sub>RAG 問答：回答附引用編號，下方列出後端組裝的原文段落與檢索分數（v1.0 介面，真實 Provider 執行）</sub>
 </p>
 
 ---
@@ -128,8 +129,8 @@ flowchart TB
 
 | | |
 | :---: | :---: |
-| <img src="docs/screenshots/v1.0/08-real-rag-e102.png" alt="RAG 問答畫面" width="100%" /> | <img src="docs/screenshots/v1.0/05-retrieval-no-result.png" alt="向量檢索：無關問題未通過門檻" width="100%" /> |
-| **RAG 問答**：回答附引用編號，下方列出原文段落與分數 | **第一層拒答**：無關問題沒有結果通過門檻，不呼叫 LLM |
+| <img src="docs/screenshots/v1.0/05-retrieval-no-result.png" alt="向量檢索：無關問題未通過門檻" width="100%" /> | <img src="docs/screenshots/v1.1/optimizer-overview.png" alt="Optimizer Overview：資料集覆蓋、搜尋狀態與 Apply 資格" width="100%" /> |
+| **第一層拒答**：無關問題沒有結果通過門檻，不呼叫 LLM | **Optimizer Overview**：資料集覆蓋、搜尋結果與 Apply 資格一覽 |
 | <img src="docs/screenshots/v1.1/human-review.png" alt="Human Review：審核工作階段與題目狀態" width="100%" /> | <img src="docs/screenshots/v1.1/deployment-blocked.png" alt="Deployment：Apply blocked 與資格原因" width="100%" /> |
 | **Human Review**：題目逐筆接受／拒絕，標示題型與證據數 | **Deployment**：資格不符時 Apply blocked，並列出原因 |
 
@@ -140,8 +141,8 @@ flowchart TB
 
 </details>
 
-> 截圖說明：RAG 問答與向量檢索為 v1.0 介面以真實 Embedding 與 LLM Provider 執行的畫面（當時尚無第四個分頁）；
-> Retrieval Optimizer 各畫面（含頁首 Overview）為 v1.3.1 重新擷取，資料為 **demo fixture**（畫面上已標示），非真實 production run。
+> 截圖說明：RAG 問答（頁首）與向量檢索為 v1.0 介面以真實 Embedding 與 LLM Provider 執行的畫面（當時尚無第四個分頁）；
+> Retrieval Optimizer 各畫面為 v1.3.1 重新擷取，資料為 **demo fixture**（畫面上已標示），非真實 production run。
 
 ---
 
