@@ -79,7 +79,7 @@ flowchart TB
     REVIEW --> DS[("③ 版本化資料集<br/>tune · validation · test")]
     DS --> TRIAL["④ 隔離試驗<br/>每組候選設定使用獨立 collection"]
     TRIAL --> SELECT["⑤ Hard Constraints + Pareto 篩選"]
-    SELECT --> ELIG{"⑥ Apply 資格檢查"}
+    SELECT --> ELIG{{"⑥ Apply 資格檢查"}}
     ELIG -->|不符合| BLOCK["Apply blocked<br/>列出原因"]
     ELIG -->|符合| HUMAN["⑦ 人工確認<br/>輸入完整確認字串"]
     HUMAN --> ALIAS["⑧ Qdrant alias 原子切換<br/>可 rollback"]
@@ -99,15 +99,13 @@ flowchart TB
 ```mermaid
 flowchart TB
     CTX["受控 Context<br/>tune 失敗案例 · 指定文件片段 · 上一輪探針比較"] --> PROP["LLM 提出診斷、設定提案與探針問題"]
-    PROP --> VAL{"嚴格 JSON 解析 + Validator<br/>白名單 · 界限 · 變更數 · 去重 · 錨點驗證"}
+    PROP --> VAL{{"嚴格 JSON 解析 + Validator<br/>白名單 · 界限 · 變更數 · 去重 · 錨點驗證"}}
     VAL -->|不合法| REJ["記錄拒絕<br/>不執行試驗"]
-    VAL -->|合法| TRIAL["隔離 Candidate Trial<br/>Parent / Candidate 探針比較"]
-    DS[("人工審核資料集")] --> TRIAL
-    TRIAL --> GATE{"Deterministic Gate<br/>Validation Hard Constraints<br/>+ Comparator"}
+    VAL -->|合法| TRIAL["隔離 Candidate Trial<br/>以人工審核資料集評分<br/>Parent / Candidate 探針比較"]
+    TRIAL --> GATE{{"Deterministic Gate<br/>Validation Hard Constraints + Comparator"}}
     GATE -->|勝出| PROMO["成為下一輪 Parent"]
     GATE -->|未勝出| KEEP["保留原 Parent<br/>清理 Candidate collection"]
-    REJ & PROMO & KEEP --> NEXT["下一輪，或依預算停止"]
-    NEXT -.-> CTX
+    REJ & PROMO & KEEP --> NEXT["回到第一步進入下一輪<br/>或依預算上限停止"]
 
     classDef llm fill:#FEF3C7,stroke:#D97706,color:#111
     classDef gate fill:#DBEAFE,stroke:#2563EB,color:#111
