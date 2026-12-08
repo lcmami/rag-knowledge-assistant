@@ -8,7 +8,7 @@
 //
 // 前置：先產生 fixture：
 //   .venv/Scripts/python -m scripts.seed_optimizer_ui_demo --output-dir evaluation/demo --overwrite
-// 執行（預設覆寫 docs/screenshots/ 內受追蹤的 v1.1-*.png；可用 SCREENSHOT_OUT_DIR 改輸出位置）：
+// 執行（預設覆寫 docs/screenshots/v1.1/ 內受追蹤的截圖；可用 SCREENSHOT_OUT_DIR 改輸出位置）：
 //   node scripts/capture_optimizer_screenshots.mjs
 //   SCREENSHOT_OUT_DIR=/tmp/shots node scripts/capture_optimizer_screenshots.mjs
 import { spawn } from "node:child_process";
@@ -18,7 +18,7 @@ import { chromium } from "@playwright/test";
 
 const PORT = 8097;
 const PY = process.platform === "win32" ? ".venv\\Scripts\\python.exe" : ".venv/bin/python";
-const OUT = process.env.SCREENSHOT_OUT_DIR || "docs/screenshots";
+const OUT = process.env.SCREENSHOT_OUT_DIR || "docs/screenshots/v1.1";
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const env = {
@@ -53,19 +53,19 @@ async function main() {
   await page.goto(`${BASE}/`);
   await page.click('.tab[data-tab="optimizer"]');
   await page.waitForSelector("#opt-subpanel-overview .opt-card");
-  await page.screenshot({ path: `${OUT}/v1.1-optimizer-overview.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/optimizer-overview.png`, fullPage: true });
 
   await page.click('.subtab[data-sub="search"]');
   await page.waitForSelector("#opt-subpanel-search .opt-table");
-  await page.screenshot({ path: `${OUT}/v1.1-search-comparison.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/search-comparison.png`, fullPage: true });
 
   await page.click('.subtab[data-sub="review"]');
   await page.waitForSelector("#opt-subpanel-review .opt-table");
-  await page.screenshot({ path: `${OUT}/v1.1-human-review.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/human-review.png`, fullPage: true });
 
   await page.click('.subtab[data-sub="deploy"]');
   await page.waitForSelector('[data-testid="apply-blocked"]');
-  await page.screenshot({ path: `${OUT}/v1.1-deployment-blocked.png`, fullPage: true });
+  await page.screenshot({ path: `${OUT}/deployment-blocked.png`, fullPage: true });
 
   await browser.close();
   console.log("screenshots written to", OUT);

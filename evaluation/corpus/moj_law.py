@@ -1,4 +1,4 @@
-"""MOJ 全國法規資料庫 provider（docs/external-corpus-api-plan.md §5）。
+"""MOJ 全國法規資料庫 provider（docs/design/corpus-moj-law-ingestion.md §5）。
 
 這是目前**唯一**的 provider。依計畫 §4.2，刻意不建立 ``ExternalCorpusSource``
 Protocol、provider registry 或 plugin framework — 只有一個實作時那些都屬過早抽象。

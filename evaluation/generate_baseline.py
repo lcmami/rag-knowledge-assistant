@@ -6,7 +6,7 @@
     evaluation/runs/baseline-v1.1.json
     evaluation/runs/baseline-v1.1.md
 
-v1.1 Slice 0 當時的結果快照保存於 ``docs/reports/baseline-v1.1.{json,md}``
+v1.1 Slice 0 當時的結果快照保存於 ``docs/reports/v1.1/baseline-v1.1.{json,md}``
 （historical evidence，本腳本不會覆寫）。
 
 並依實際 Baseline **推導**四項硬限制建議（不憑空填、附推導方式與可信度）。

@@ -1,4 +1,4 @@
-"""corpus 資料模型（docs/external-corpus-api-plan.md §4.2、§5.2、§5.5、§6.6）。
+"""corpus 資料模型（docs/design/corpus-moj-law-ingestion.md §4.2、§5.2、§5.5、§6.6）。
 
 - Slice A：:class:`LawArticle` / :class:`LawRecord` / :class:`NormalizedDocument`
   與 :class:`SkippedRecordDiagnostic`。

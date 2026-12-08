@@ -1,8 +1,8 @@
 {
   "name": "factory-rag-assistant-e2e",
-  "version": "1.1.0",
+  "version": "1.3.1",
   "private": true,
-  "description": "Playwright E2E + DOM tests for the Retrieval Optimizer UI (Slice 8). Python app is the product; this is test-only tooling.",
+  "description": "Test-only tooling: Playwright E2E for the Factory RAG Assistant web UI (API mocked). The Python app is the product.",
   "scripts": {
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium"

@@ -21,7 +21,7 @@ v1.1 Slice 0：本檔改為 :mod:`evaluation.runner` 的薄包裝，核心邏輯
 注意：預設使用獨立 collection「factory_evaluation」，不會觸碰正式 factory_knowledge。
 
 輸出：``evaluation/runs/results.json``（runtime 產物，已被 .gitignore 排除）。
-v1.0 當時的結果快照保存於 ``docs/reports/results.json``（historical evidence，本腳本不會覆寫）。
+v1.0 當時的結果快照保存於 ``docs/reports/v1.0/retrieval-eval-v1.0.json``（historical evidence，本腳本不會覆寫）。
 """
 from __future__ import annotations
 

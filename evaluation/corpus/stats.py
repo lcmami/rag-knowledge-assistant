@@ -1,4 +1,4 @@
-"""Corpus statistics（docs/external-corpus-api-plan.md §10 Slice D）。
+"""Corpus statistics（docs/design/corpus-moj-law-ingestion.md §10 Slice D）。
 
 由一份**既有 snapshot** 產生可重現的 corpus 統計報告。輸入只有 snapshot 目錄
 （``manifest.json`` + ``normalized/*.md``）與一個 ``count_tokens`` callable；

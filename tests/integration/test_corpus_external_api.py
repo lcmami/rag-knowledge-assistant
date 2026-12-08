@@ -1,4 +1,4 @@
-"""MOJ 來源契約漂移偵測（docs/external-corpus-api-plan.md §9.3、Slice D）。
+"""MOJ 來源契約漂移偵測（docs/design/corpus-moj-law-ingestion.md §9.3、Slice D）。
 
 **這是本 repo 唯一會對外部公開 API 發出請求的測試。**
 
